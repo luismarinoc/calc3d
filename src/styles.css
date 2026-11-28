@@ -97,6 +97,14 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
 .result-row strong { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; }
 /* Shipping is reported, not charged: it must not read as one of the costs above it. */
 .result-row.reference-row span, .result-row.reference-row strong { color: var(--muted); font-style: italic; }
+/* Each cost carries its weight as a quiet bar along the row, under the readable percentage.
+   The bar repeats what the number already says; it never carries the meaning on its own. */
+.result-row:has(.share) { position: relative; }
+.result-row .share { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; margin-left: auto; padding-right: 8px; }
+.result-row:has(.share)::after {
+  content: ''; position: absolute; left: 0; bottom: 0; height: 2px;
+  width: calc(var(--share, 0) * 1%); background: var(--accent); opacity: .5;
+}
 .result-row.cost-total { margin-top: 4px; padding: 9px 0; border-top: 1px solid var(--text); color: var(--text); font-size: 14px; font-weight: 700; }
 .result-row.cost-total span, .result-row.expense-total span { color: var(--text); }
 .result-row.cost-total strong { font-size: 16px; }

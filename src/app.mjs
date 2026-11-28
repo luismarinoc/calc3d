@@ -148,15 +148,45 @@ function values() {
   }
   return data;
 }
-function row(parent, label, amount, presentation = '') {
+function row(parent, label, amount, presentation = '', share = null) {
   const line = document.createElement('div');
   line.className = `result-row${presentation ? ` ${presentation}` : ''}`;
   const name = document.createElement('span');
   name.textContent = label;
+  line.append(name);
+  // A cost states its weight as a number as well as a bar: the share must never be
+  // readable from width or colour alone.
+  if (share !== null) {
+    const portion = document.createElement('span');
+    portion.className = 'share';
+    portion.textContent = `${share}%`;
+    line.style.setProperty('--share', String(share));
+    line.append(portion);
+  }
   const value = document.createElement('strong');
   value.textContent = currency.format(amount);
-  line.append(name, value);
+  line.append(value);
   parent.append(line);
+}
+/**
+ * Whole percentages that add up to exactly 100, by giving the leftover points to the
+ * largest remainders. Rounding each share on its own would show 99% or 101% of a total.
+ */
+function costShares(entries, total) {
+  const portions = new Map(entries.map(([key]) => [key, 0]));
+  if (!(total > 0)) return portions;
+  const exact = entries.map(([key, value]) => [key, value / total * 100]);
+  for (const [key, value] of exact) portions.set(key, Math.floor(value));
+  let left = 100 - [...portions.values()].reduce((sum, value) => sum + value, 0);
+  const byRemainder = exact
+    .map(([key, value], index) => ({ key, remainder: value - Math.floor(value), index }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { key } of byRemainder) {
+    if (left <= 0) break;
+    portions.set(key, portions.get(key) + 1);
+    left -= 1;
+  }
+  return portions;
 }
 // Current costs the legacy calculator never had. A legacy copy must neither show them
 // nor inherit them from the draft it replaces.
@@ -276,15 +306,20 @@ function render() {
   showSectionAmounts(result);
   const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', packaging: 'Empaque', extras: 'Otros costos' };
   const historicalCosts = result.breakdown.maintenance + result.breakdown.labor;
+  // Build the listed costs first, in breakdown order, so their shares can be shared out
+  // across exactly the rows that will be drawn.
+  const listed = [];
   for (const [key, value] of Object.entries(result.breakdown)) {
     if (key === 'maintenance') {
-      if (historicalCosts > 0) row(content, 'Costos históricos', historicalCosts);
+      if (historicalCosts > 0) listed.push(['historical', 'Costos históricos', historicalCosts]);
       // Labour is only listed when it is actually charged; an unused rate adds no row.
     } else if (key === 'workmanship' || key === 'packaging') {
       // Packaging follows labour: an unused box is no cost, so it earns no row.
-      if (value > 0) row(content, labels[key], value);
-    } else if (key !== 'labor') row(content, labels[key], value);
+      if (value > 0) listed.push([key, labels[key], value]);
+    } else if (key !== 'labor') listed.push([key, labels[key], value]);
   }
+  const portions = costShares(listed.map(([key, , value]) => [key, value]), result.totalCost);
+  for (const [key, label, value] of listed) row(content, label, value, '', portions.get(key));
   // Shipping is never a cost and never carries the multiplier: it is reported beside the
   // costs, above the total it stays out of, and only when there is an amount to report.
   if (result.shippingAmount > 0) {
