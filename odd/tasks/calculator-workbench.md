@@ -51,10 +51,10 @@ never saved with, and must not attribute new fields to a record that lacks them.
 |---|---|---|---|
 | T1 | S1 | Layout: `index.html`, `src/styles.css`, affected e2e layout tests | 970ae8b |
 | T2 | S2 | Labour breakdown: form, `src/ui/quote.mjs`, `src/app.mjs`, SQL migration | 970ae8b |
-| T3 | S3 | Shipping and packaging: domain, SQL migration, UI, e2e | pending |
+| T3 | S3 | Shipping and packaging: domain, SQL migration, UI, e2e | 57f7e14 |
 | T4 | S4, S7 | Multi-filament material rows: domain contract + UI + historical compatibility | |
-| T5 | S5 | Summary proportions | |
-| T6 | S6 | PDF export | |
+| T5 | S5 | Summary proportions | d848933 |
+| T6 | S6 | PDF export via the browser's print-to-PDF, PRODUCT.md | pending |
 
 ## Slice boundaries
 
@@ -79,6 +79,13 @@ L3. Design `design/calculator-redesign/` holds three directions; `03-mesa-de-tra
 and `01-costo-a-la-vista.html` and `02-flujo-por-pasos.html` remain alternatives. The reference site's green palette
 and multicolour doughnut were deliberately not adopted: the artboards use only `design/system.md` tokens, and the
 cost distribution uses proportion plus label plus percentage instead of colour alone.
+
+L16. T1 left stale layout assertions in TWO more suites than the explorer mapped, found only when the FULL e2e
+suite was run at T6 instead of just the suites believed affected. Their names hid them: `printer-profiles-results`
+and `printer-settings` both drive the calculator despite reading as settings coverage. Both pinned the retired
+three-column grid (rows shared across columns, a section head stacked above its first control) and the 800px page
+budget. Rewritten to the L5 requirement with the same strictness. Lesson recorded: after a layout change, run the
+whole browser suite before closing the unit, not only the files a search associates with it.
 
 L15. T1 left a stale assertion behind. `tests/e2e/printer-profiles-results.pw.mjs` still budgeted
 `scrollHeight <= 800` and had been failing since T1; it was not in the eight suites the explorer mapped, so the

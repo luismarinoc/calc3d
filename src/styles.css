@@ -152,6 +152,30 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
   .shell { padding: 12px; }
   .history-item { align-items: flex-start; flex-direction: column; }
 }
+.secondary-action { width: 100%; min-height: 44px; background: transparent; color: var(--text); border: 1px solid #666e65; border-radius: 6px; padding: 8px; font-weight: 600; }
+.secondary-action:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
+
+/* On paper the quotation is the document; the editing page around it is not. The dark
+   surface would also drink a cartridge, so the sheet prints as ink on white. */
+@media print {
+  .topbar, .tabs, .intro, #quote-form, #history-panel, .result > .hint { display: none !important; }
+  #print-header { display: block !important; margin-bottom: 16px; }
+  #print-header h2 { font-size: 18px; margin: 0 0 4px; }
+  #print-header p { margin: 0; font-size: 13px; }
+  #print-client:empty, #print-title:empty { display: none; }
+  body { background: #fff; color: var(--bg); }
+  .shell { padding: 0; max-width: none; }
+  .workspace { display: block; }
+  .result { position: static; max-height: none; overflow: visible; background: transparent; border: 0; padding: 0; }
+  .result-head span, .section-amount { color: var(--bg); }
+  .result-row { border-bottom: 1px solid #ccc; }
+  .result-row span, .result-row strong { color: var(--bg); }
+  .result-row.reference-row span, .result-row.reference-row strong { color: #555; }
+  .result-row.sale-total { background: transparent; border: 1px solid var(--bg); }
+  .result-row.sale-total span, .result-row.sale-total strong { color: var(--bg); }
+  .result-row:has(.share)::after { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; }

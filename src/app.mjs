@@ -274,6 +274,20 @@ function showSectionAmounts(result) {
   // The subtotal is the packaging, the only part of this section that is actually a cost.
   sectionAmount('#amount-shipping', result.breakdown.packaging ?? 0, result.shippingAmount > 0 ? 'envío aparte' : '');
 }
+/**
+ * The browser's own print-to-PDF is what produces the file, so the printed sheet has to
+ * carry the quotation's identity: the page around it is hidden by the print stylesheet.
+ */
+function showPrintHeader() {
+  document.querySelector('#print-title').textContent = form.elements.namedItem('title').value.trim();
+  const client = Object.values(clientValues()).filter(Boolean).join(' · ');
+  document.querySelector('#print-client').textContent = client;
+  document.querySelector('#print-date').textContent = `Cotización estimada · ${new Date().toLocaleDateString('es-CL')}`;
+}
+document.querySelector('#print-quote').addEventListener('click', () => {
+  showPrintHeader();
+  window.print();
+});
 function canSaveSpool() {
   return catalog.some(item => item.id === spoolSelect.value) ||
     (pinnedSpool?.id === spoolSelect.value && pinnedSpool.id.startsWith('demo-'));
@@ -300,10 +314,14 @@ function render() {
     placeholder.textContent = 'Corrige los datos para ver un cálculo actualizado.';
     content.append(placeholder);
     showSectionAmounts(null);
+    // Nothing to put on paper while the numbers are not usable.
+    document.querySelector('#print-quote').disabled = true;
     return;
   }
   const result = current.result;
   showSectionAmounts(result);
+  document.querySelector('#print-quote').disabled = false;
+  showPrintHeader();
   const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', packaging: 'Empaque', extras: 'Otros costos' };
   const historicalCosts = result.breakdown.maintenance + result.breakdown.labor;
   // Build the listed costs first, in breakdown order, so their shares can be shared out

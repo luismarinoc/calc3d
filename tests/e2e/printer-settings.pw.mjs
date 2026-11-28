@@ -49,10 +49,16 @@ test('S4: compact aligned controls without redundant data-used note', async ({ p
   if (info.project.name === 'chromium-desktop') {
     for (const width of [1280, 1440]) {
       await page.setViewportSize({ width, height: width === 1280 ? 800 : 900 });
-      const heading = await page.locator('#material-heading').boundingBox();
+      // Workbench layout: the section head sits in the left label column beside its
+      // controls, not above them, so their top edges line up instead of stacking.
+      const section = page.locator('section[aria-labelledby="material-heading"]');
+      const head = await section.locator('.section-head').boundingBox();
+      const body = await section.locator('.section-body').boundingBox();
+      expect(head.x + head.width, 'head left of body').toBeLessThanOrEqual(body.x);
+      expect(Math.abs(body.y - head.y), 'head and body share a top edge').toBeLessThanOrEqual(4);
       const spoolLabel = await page.locator('label[for="spoolId"]').boundingBox();
-      expect(spoolLabel.y - (heading.y + heading.height)).toBeGreaterThanOrEqual(0);
-      expect(spoolLabel.y - (heading.y + heading.height)).toBeLessThanOrEqual(20);
+      expect(spoolLabel.x, 'the spool label belongs to the body column').toBeGreaterThanOrEqual(body.x);
+      expect(spoolLabel.y - body.y, 'the spool label leads its section').toBeLessThanOrEqual(20);
       for (const id of ['spoolId', 'errorPercent', 'surchargeValue']) {
         const control = await visibleControl(id).boundingBox();
         const gap = await page.locator(`label[for="${id}"]`).evaluate((element, id) => {
@@ -65,14 +71,21 @@ test('S4: compact aligned controls without redundant data-used note', async ({ p
         expect(gap).toBeGreaterThanOrEqual(4);
         expect(gap).toBeLessThanOrEqual(8);
       }
-      // Row 5 aligns grams, production costs and surcharge controls.
-      for (const ids of [['spoolId', 'errorPercent'], ['grams', 'extraProductionCost', 'surchargeType', 'surchargeValue']]) {
+      // Rows are shared inside a section now, not across columns: each pair still aligns.
+      for (const ids of [['hours', 'minutes'], ['discountType', 'discountValue'], ['surchargeType', 'surchargeValue']]) {
         const bottoms = await Promise.all(ids.map(async id => {
           const box = await visibleControl(id).boundingBox(); return box.y + box.height;
         }));
-        expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
+        expect(Math.max(...bottoms) - Math.min(...bottoms), ids.join('/')).toBeLessThanOrEqual(1);
       }
-      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(width === 1280 ? 800 : 900);
+      // The workbench form is taller than the viewport on purpose; what may not leave it is
+      // the summary. See odd/tasks/calculator-workbench.md, Log L5.
+      for (const top of [0, 100000]) {
+        await page.evaluate((y) => window.scrollTo(0, y), top);
+        await expect(page.locator('.result'), `summary at scroll ${top}`).toBeInViewport({ ratio: 1 });
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath(`compact-${width}.png`), fullPage: true });
     }
   } else {
