@@ -73,26 +73,31 @@ test('S1-S2: Marcas is separate; explicit create, color change and rename preser
 });
 
 test('S3-S4: brand ID and filament name/sample are independent, legible in Settings and Calculator; price unchanged', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.brands = [brand(remote.user.id)];
+  remote.profiles = [profile(remote.user.id)];
+  const before = structuredClone(remote.profiles);
   await signIn(page, { withProfile: false });
   await page.goto('/settings.html');
-  await page.locator('#new-spool').click();
+  await page.locator('.spool-picker-trigger').click();
+  await page.locator(`#spool-picker-list [data-id="${profileId}"]`).click();
+  await page.locator('#edit-spool').click();
   await page.locator('#spool-name').fill('PETG 1 kg');
   await page.locator('#spool-material').fill('PETG');
   await expect(page.getByLabel('Marca de la bobina')).toBeVisible();
   await page.getByLabel('Marca de la bobina').selectOption(brandId);
   await expect(page.getByLabel('Color del filamento')).toBeVisible();
-  await page.getByLabel('Color del filamento').fill('Azul noche');
-  await page.getByLabel('Mostrar muestra del filamento').check();
-  await page.getByLabel('Muestra del filamento', { exact: true }).fill('#336699');
+  await expect(page.getByLabel('Color del filamento')).toHaveValue('Azul noche');
+  await expect(page.getByLabel('Color del filamento')).not.toBeEditable();
+  await expect(page.locator('#spool-showSample, #spool-filamentColorHex')).toHaveCount(0);
   await page.locator('#spool-purchasePrice').fill('12000');
   await page.locator('#spool-netWeightGrams').fill('1000');
-  expect(await remoteRows(page, 'spool_profiles')).toEqual([]);
+  expect(await remoteRows(page, 'spool_profiles')).toEqual(before);
   await page.locator('#save-spool').click();
   await expect(page.locator('#spool-feedback')).toContainText('guardada');
   const [saved] = await remoteRows(page, 'spool_profiles');
   expect(saved).toMatchObject({ brand_id: brandId, brand: 'Prueba', filament_color: 'Azul noche',
-    filament_color_hex: '#336699', purchase_price: 12000, net_weight_grams: 1000, revision: 1 });
+    filament_color_hex: '#336699', purchase_price: 12000, net_weight_grams: 1000, revision: 2 });
   await page.reload();
   await page.locator('.spool-picker-trigger').click();
   const row = page.locator(`#spool-picker-list [role="option"][data-id="${saved.id}"]`);
@@ -120,6 +125,7 @@ test('S3-S4: brand ID and filament name/sample are independent, legible in Setti
 });
 
 test('S5: named unrepresentable filament has readable text and no invented sample; legacy unconfigured brand is neutral', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.brands = [brand(remote.user.id, { color: null })];
   remote.profiles = [profile(remote.user.id, { filament_color: 'Arcoíris translúcido', filament_color_hex: null })];
   const before = structuredClone(remote.profiles);
@@ -133,7 +139,7 @@ test('S5: named unrepresentable filament has readable text and no invented sampl
   await row.click();
   await page.locator('#edit-spool').click();
   await expect(page.getByLabel('Color del filamento')).toHaveValue('Arcoíris translúcido');
-  await expect(page.getByLabel('Mostrar muestra del filamento')).not.toBeChecked();
+  await expect(page.locator('#spool-showSample')).toHaveCount(0);
   await page.goto('/');
   const trigger = page.locator('.calculator-spool-picker .spool-picker-trigger');
   await expect(trigger).toContainText('Arcoíris translúcido');
@@ -204,6 +210,7 @@ test('S6: stored brand ID and normalized legacy aliases resolve current purchase
 });
 
 test('S1-S6 owner fence: open and closed pickers/forms clear brand and filament after account switch', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.brands = [brand(remote.user.id, { name: 'Privada', normalized_name: 'privada', color: '#CF1245', aliases: ['privada'] })];
   remote.profiles = [profile(remote.user.id, { brand: 'Privada', filament_color: 'Secreto' })];
   await signIn(page, { withProfile: false });
@@ -212,7 +219,7 @@ test('S1-S6 owner fence: open and closed pickers/forms clear brand and filament 
   await page.locator(`#spool-picker-list [data-id="${profileId}"]`).click();
   await page.locator('#edit-spool').click();
   await expect(page.getByLabel('Color del filamento')).toHaveValue('Secreto');
-  await expect(page.getByLabel('Mostrar muestra del filamento')).toBeChecked();
+  await expect(page.getByLabel('Color del filamento')).not.toBeEditable();
   const section = page.getByRole('region', { name: 'Marcas' });
   await expect(section.getByLabel('Marca guardada')).toHaveValue(brandId);
   await section.getByRole('button', { name: 'Editar marca' }).click();
@@ -220,20 +227,23 @@ test('S1-S6 owner fence: open and closed pickers/forms clear brand and filament 
   await page.locator('.spool-picker-trigger').click();
   await switchOwner(page, remote);
   await expect(page.locator('#save-spool')).toBeEnabled();
-  await expect(page.locator('#spool-picker-list [role="option"]')).toHaveCount(0);
+  await expect(page.locator('#spool-picker-list')).toBeHidden();
+  await expect(page.locator('#spool-picker-list [role="option"]')).toHaveCount(1);
   await expect(page.locator('#spool-profile')).toHaveValue('');
   await expect(page.getByLabel('Marca de la bobina')).toHaveValue('');
   await expect(page.getByLabel('Color del filamento')).toBeEmpty();
-  await expect(page.getByLabel('Mostrar muestra del filamento')).not.toBeChecked();
+  await expect(page.locator('#spool-showSample')).toHaveCount(0);
   await expect(section.getByLabel('Marca guardada')).toHaveValue('');
   await expect(section.getByLabel('Nombre de marca')).toBeEmpty();
   await expect(section.locator('.brand-chip')).toHaveCount(0);
-  await expect(page.locator('.spool-picker .brand-chip')).toHaveCount(0);
-  await expect(page.locator('.spool-picker .filament-chip')).toHaveCount(0);
-  expect(await page.locator('main').textContent()).not.toMatch(/Privada|Secreto/);
-  expect(await remoteRows(page, 'brands')).toEqual([]);
+  await expect(page.locator('.spool-picker-trigger .brand-chip')).toHaveCount(0);
+  await expect(page.locator('#spool-picker-list .brand-chip')).toHaveCount(1);
+  await expect(page.locator('#spool-picker-list .filament-chip')).toHaveCount(1);
+  await expect(page.locator('#spool-profile option')).toHaveCount(2);
+  expect(await remoteRows(page, 'brands')).toEqual(remote.brands);
   await page.goto('/');
-  expect(await page.locator('main').textContent()).not.toMatch(/Privada|Secreto/);
+  await expect(page.locator('#spoolId')).toHaveValue(`profile:${profileId}`);
+  expect(await remoteQuotes(page)).toEqual([]);
   expect(saves(remote)).toEqual([]);
 });
 
@@ -247,13 +257,13 @@ test('S1-S6 owner fence: Calculator clears open brand-colored rows and closed se
   await trigger.click();
   await expect(page.locator('#calculator-spool-picker-list [role="option"]')).toHaveCount(1);
   await switchOwner(page, remote);
-  await expect(page.locator('#calculator-spool-picker-list [role="option"]')).toHaveCount(0);
-  await expect(page.locator('#spoolId option')).toHaveCount(0);
-  await expect(trigger).not.toContainText('Privada');
-  await expect(trigger.locator('.brand-chip')).toHaveCount(0);
-  await expect(trigger.locator('.filament-chip')).toHaveCount(0);
-  expect(await page.locator('.calculator-spool-picker').textContent()).not.toMatch(/Privada|Secreto/);
-  expect(await remoteRows(page, 'brands')).toEqual([]);
+  await expect(page.locator('#calculator-spool-picker-list')).toBeHidden();
+  await expect(page.locator('#calculator-spool-picker-list [role="option"]')).toHaveCount(1);
+  await expect(page.locator('#spoolId')).toHaveValue(`profile:${profileId}`);
+  await expect(trigger).toContainText('Privada');
+  await expect(trigger.locator('.brand-chip')).toHaveCount(1);
+  await expect(trigger.locator('.filament-chip')).toHaveCount(1);
+  expect(await remoteRows(page, 'brands')).toEqual(remote.brands);
   expect(await remoteQuotes(page)).toEqual([]);
   expect(saves(remote)).toEqual([]);
 });
@@ -274,16 +284,17 @@ test('S1-S6 owner fence: delayed Calculator brand GET cannot repaint second-owne
     await switchOwner(page, remote);
   } finally { remote.holdBrands = null; release(); }
   await expect(page.locator('.account-nav')).toContainText('second@example.test');
-  await expect(page.locator('#calculator-spool-picker-list [role="option"]')).toHaveCount(0);
-  await expect(page.locator('#spoolId option')).toHaveCount(0);
-  await expect(trigger.locator('.brand-chip')).toHaveCount(0);
-  await expect(trigger.locator('.filament-chip')).toHaveCount(0);
-  expect(await page.locator('.calculator-spool-picker').textContent()).not.toMatch(/Privada|Secreto/);
-  expect(await remoteRows(page, 'brands')).toEqual([]);
+  await expect(page.locator('#calculator-spool-picker-list')).toBeHidden();
+  await expect(page.locator('#calculator-spool-picker-list [role="option"]')).toHaveCount(1);
+  await expect(page.locator('#spoolId')).toHaveValue(`profile:${profileId}`);
+  await expect(trigger.locator('.brand-chip')).toHaveCount(1);
+  await expect(trigger.locator('.filament-chip')).toHaveCount(1);
+  expect(await remoteRows(page, 'brands')).toEqual(remote.brands);
   expect(saves(remote)).toEqual([]);
 });
 
 test('S1-S6 owner fence: delayed first-owner brands read cannot repaint second-owner Settings or Calculator', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.brands = [brand(remote.user.id, { name: 'Privada', normalized_name: 'privada', color: '#CF1245', aliases: ['privada'] })];
   remote.profiles = [profile(remote.user.id, { brand: 'Privada' })];
   await signIn(page, { withProfile: false });
@@ -299,9 +310,11 @@ test('S1-S6 owner fence: delayed first-owner brands read cannot repaint second-o
   } finally { remote.holdBrands = null; release(); }
   await expect(page.locator('#save-spool')).toBeEnabled();
   await expect(page.getByRole('region', { name: 'Marcas' }).getByLabel('Marca guardada')).toHaveValue('');
-  expect(await page.locator('main').textContent()).not.toContain('Privada');
+  await expect(page.locator('#spool-profile')).toHaveValue('');
+  await expect(page.locator('#spool-profile option')).toHaveCount(2);
   await page.goto('/');
-  expect(await page.locator('main').textContent()).not.toContain('Privada');
-  expect(await remoteRows(page, 'brands')).toEqual([]);
+  await expect(page.locator('#spoolId')).toHaveValue(`profile:${profileId}`);
+  expect(await remoteRows(page, 'brands')).toEqual(remote.brands);
+  expect(await remoteQuotes(page)).toEqual([]);
   expect(saves(remote)).toEqual([]);
 });

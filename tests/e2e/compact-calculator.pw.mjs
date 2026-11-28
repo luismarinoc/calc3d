@@ -5,6 +5,13 @@ import { setPrinterCosts } from './printer-fixtures.mjs';
 const primary = ['title', 'purpose', 'spoolId', 'grams', 'hours', 'minutes', 'printerProfile', 'errorPercent', 'multiplierPreset', 'discountType', 'discountValue', 'surchargeType', 'surchargeValue', 'save'];
 const reference = { grams: '294', hours: '11', minutes: '0', errorPercent: '5' };
 
+// Kept from main: admission paints the catalogue asynchronously, so nothing may be
+// measured or typed before it has settled.
+async function waitForCatalog(page) {
+  await expect(page.locator('#spoolId option')).toHaveCount(1);
+  await expect(page.locator('.account-nav')).toBeVisible();
+}
+
 // The workbench form is intentionally tall, so the page height is no longer
 // budgeted. The requirement it replaces is that the summary panel stays inside
 // the viewport at 1280x800 even with the form scrolled to the bottom.
@@ -59,6 +66,7 @@ async function bounds(page, ids, reachable) {
 
 test('desktop complete draft keeps the summary visible with reference results and no automatic persistence', async ({ page }, info) => {
   await page.goto('/');
+  await waitForCatalog(page);
   if (info.project.name === 'chromium-desktop') {
     const dimensions = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, width: document.documentElement.scrollWidth }));
     console.log('desktop initial dimensions', dimensions);
@@ -157,6 +165,7 @@ async function alignedPairedRows(page) {
 
 test('fields have breathing room and paired controls align', async ({ page }, info) => {
   await page.goto('/');
+  await waitForCatalog(page);
   const spacing = await page.locator('.fields').first().evaluate(element => {
     const style = getComputedStyle(element);
     return { row: parseFloat(style.rowGap), column: parseFloat(style.columnGap) };
@@ -211,6 +220,7 @@ test('fields have breathing room and paired controls align', async ({ page }, in
 test('short desktop height scrolls to all controls rather than clipping', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto('/');
+  await waitForCatalog(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   await page.locator('#save').scrollIntoViewIfNeeded();
   await expect(page.locator('#save')).toBeInViewport();

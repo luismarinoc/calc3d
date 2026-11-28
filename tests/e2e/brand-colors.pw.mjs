@@ -6,6 +6,7 @@ const brand = (owner_id, id, name, color, aliases) => ({ id, owner_id, name, col
   normalized_name: aliases[0], revision: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' });
 
 test('S1-S2: visible brand chips in every ordered option and selected profile; selection does not save', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.brands = [brand(remote.user.id, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Zeta', '#123456', ['zeta']),
     brand(remote.user.id, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Álamo', '#ABCDEF', ['álamo'])];
   remote.profiles = [profile('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Zeta', 'Z', remote.user.id), profile('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Álamo', 'A', remote.user.id),
@@ -41,6 +42,7 @@ test('S1-S2: visible brand chips in every ordered option and selected profile; s
 });
 
 test('S2: keyboard navigation, Escape and account switch clear an open list and selected owner name', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.profiles = [profile('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'Privada', 'Original', remote.user.id)];
   await signIn(page);
   await page.goto('/settings.html');
@@ -62,14 +64,15 @@ test('S2: keyboard navigation, Escape and account switch clear an open list and 
     await client.auth.signInWithPassword({ email: 'second@example.test', password: 'fake-password' });
   });
   await expect(page.locator('#save-spool')).toBeEnabled();
-  await expect(trigger).not.toContainText('Privada');
-  await expect(trigger).toHaveAccessibleName('Presentación guardada: Todavía no hay bobinas guardadas');
+  // The old selection is cleared, then the second admitted account reads the same catalog.
+  await expect(page.locator('#spool-profile')).toHaveValue('');
+  await expect(trigger).toHaveAccessibleName('Presentación guardada: Elige una presentación');
   await expect(options).toHaveCount(0);
-  expect(await page.locator('.spool-picker').textContent()).not.toContain('Privada');
-  expect(await remoteRows(page, 'spool_profiles')).toEqual([]);
+  expect(await remoteRows(page, 'spool_profiles')).toEqual(remote.profiles);
 });
 
 test('S2: Tab leaves the open list and selected profile is announced', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.profiles = [profile('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'Privada', 'Original', remote.user.id)];
   await signIn(page);
   await page.goto('/settings.html');
@@ -95,6 +98,7 @@ test('S2: Tab leaves the open list and selected profile is announced', async ({ 
 });
 
 test('S2: account switch also clears a closed selected profile and retained DOM text', async ({ page, remote }) => {
+  remote.role = 'admin';
   remote.profiles = [profile('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'Privada', 'Original', remote.user.id)];
   await signIn(page);
   await page.goto('/settings.html');
@@ -111,8 +115,7 @@ test('S2: account switch also clears a closed selected profile and retained DOM 
   });
   expect(signInError).toBeNull();
   await expect(page.locator('#save-spool')).toBeEnabled();
-  await expect(trigger).toHaveAccessibleName('Presentación guardada: Todavía no hay bobinas guardadas');
-  expect(await page.locator('.spool-picker').textContent()).not.toContain('Privada');
+  await expect(trigger).toHaveAccessibleName('Presentación guardada: Elige una presentación');
   await expect(page.locator('#spool-profile')).toHaveValue('');
-  expect(await remoteRows(page, 'spool_profiles')).toEqual([]);
+  expect(await remoteRows(page, 'spool_profiles')).toEqual(remote.profiles);
 });

@@ -28,3 +28,27 @@ La protección de rama vía API REST usa `required_status_checks: { strict: true
 ## Fallos cerrados
 
 Versiones inválidas o decrecientes; PR ausente/ambigua, de fork, otra base, sin merge o SHA distinto; errores API distintos de 404; y conflictos con tags o releases existentes detienen el job sin reemplazar un tag. Una anotación de tag se resuelve hasta su commit real. Para publicar tras una falla, investigar la causa y reintentar el job con el **mismo evento**: no crear tags manualmente para saltar los controles. La verificación local usa mocks, no constituye prueba de Actions ni de permisos/protección reales.
+
+## Mediciones responsive con datos remotos
+
+La prueba de campos alcanzables espera que `#result-content` tenga contenido antes de recorrer el formulario. En móvil, la tarjeta de resultados ocupa una fila encima de los campos: si el catálogo llega después del primer scroll, la tarjeta crece y desplaza el campo ya medido. La regresión retiene la respuesta del catálogo, reproduce esa expansión y vuelve a comprobar el campo sobre el layout listo. Se conservan todas las verificaciones de visibilidad, viewport y ausencia de desbordamiento; no se agregan pausas fijas, reintentos, skips ni cambios de timeouts.
+
+El helper de configuración de impresoras también espera que la navegación de cuenta sea visible y que `main.inert` sea falso **antes** de salir del documento actual. La regresión retiene la primera respuesta de admisión: el helper debe permanecer en esa página hasta liberarla, completar la configuración y conservar vacías las listas de errores y solicitudes fallidas. Se reproducen y conservan los errores originales; no se filtran mensajes, cambian cabeceras CORS ni modifica la autenticación de producción.
+
+## Conteos del catálogo incremental
+
+Los conteos completos esperan la señal pública `#consultation-list[aria-busy="false"]` antes de comprobar exactamente 1171 filas (o 874 para la búsqueda de referencia). El mensaje de coincidencias no indica que haya terminado el pintado.
+
+La regresión retiene los frames en 1120 filas / `aria-busy=true`, libera el productor y exige 1171 / `false`, conservando los datos simulados. Se mantiene el presupuesto total del caso y cada conteo estricto; no se cambian timeouts, límites de resultados, assertions ni código de producción.
+
+## Navegación de compras y cabecera lista
+
+La prueba de navegación espera la admisión del documento recién cargado (`.account-nav` visible y `main.inert=false`) antes de pulsar Compras. La comprobación anterior al nuevo `goto('/')` no alcanza: la cabecera cambia de geometría al mostrar la cuenta. El control causal reprodujo `pointerdown` en el enlace y `pointerup` en un título después de ese cambio; no hubo solicitud de navegación. El mismo enlace funciona con la cabecera lista.
+
+Se conserva la URL exacta, el teclado, las etiquetas, los tamaños táctiles y la ausencia de desbordamiento. Antes de enumerar controles también se espera la carga de compras. La regresión retiene admisión en la carga nueva y exige ambos gestos sobre páginas listas, ida y vuelta correctas, cero errores y solicitudes fallidas y datos/contadores simulados intactos. No cambia autenticación, CSS, código de producción, timeouts ni reintentos.
+
+## Preparación del selector tras campos numéricos
+
+La prueba de orden y costo de bobinas centra localmente el botón de Calculadora con desplazamiento instantáneo y deja pasar dos frames antes de su segundo clic normal. No cambia el desplazamiento de producción, no fuerza el gesto ni repite un clic fallido. Mantiene las etiquetas, identidades, orden, costos de material 1.095/750 y todas las comprobaciones de datos, contadores y ausencia de guardados.
+
+Un experimento aislado de WebKit móvil mostró que desplazar la página entre presionar y soltar lleva el gesto fuera del botón; con posición estable la compra se selecciona. Esto demuestra ese mecanismo controlado, no la causa histórica de un timeout ni una regla universal entre motores. Los fallos originales permanecen registrados; esta preparación no aumenta límites ni sustituye la verificación independiente.

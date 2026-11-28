@@ -82,7 +82,8 @@ const profile = row => {
       [...filamentColor].length > 120 || (filamentColorHex !== null &&
       (typeof filamentColorHex !== 'string' || !/^#[0-9A-F]{6}$/.test(filamentColorHex))) ||
       (!filamentColor && filamentColorHex)) invalidProfile();
-  return { id: row.id, ...data, brandId, filamentColor, filamentColorHex,
+  if (row.owner_id !== undefined && !validProfileId(row.owner_id)) invalidProfile();
+  return { id: row.id, ...data, ...(row.owner_id ? { ownerId: row.owner_id } : {}), brandId, filamentColor, filamentColorHex,
     ...(safeSourceUrl(row.source_url) ? { sourceUrl: row.source_url } : {}),
     revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at, archivedAt: archiveTime(row) };
 };
@@ -103,7 +104,9 @@ const supplierReference = row => {
     if (typeof value !== 'string' || value !== value.trim() || [...value].length > 120 || CONTROL_PROFILE.test(value)) invalidReference();
   }
   if (!row.name || !row.material) invalidReference();
+  if (row.owner_id !== undefined && !validProfileId(row.owner_id)) invalidReference();
   return { id: row.id, name: row.name, material: row.material, brand: row.brand,
+    ...(row.owner_id ? { ownerId: row.owner_id } : {}),
     brandId: row.brand_id, filamentColor: row.filament_color, referencePriceClp: row.reference_price_clp,
     sourceUrl: row.source_url, supplierSku: row.supplier_sku, pendingReasons: [...row.pending_reasons],
     provenance: copy(row.provenance), quotable: false, kind: 'pending-reference' };
@@ -129,7 +132,8 @@ const brand = row => {
     catch { invalidBrand(); }
     if (name !== row.name) invalidBrand();
   }
-  return { id: row.id, name: row.name, normalizedName: row.normalized_name, color: row.color,
+  if (row.owner_id !== undefined && !validProfileId(row.owner_id)) invalidBrand();
+  return { id: row.id, ...(row.owner_id ? { ownerId: row.owner_id } : {}), name: row.name, normalizedName: row.normalized_name, color: row.color,
     aliases: [...row.aliases], revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at,
     archivedAt: archiveTime(row) };
 };
@@ -144,6 +148,11 @@ export function createRemoteRepositories(client, session, accessService = create
     if (result.session?.user?.id !== owner) throw new Error('La cuenta cambió; vuelve a iniciar sesión.');
     if (!result.access?.allowed) throw new Error('Acceso denegado o desactivado. Vuelve a iniciar sesión.');
     return result.session;
+  }
+  async function adminGuard() {
+    const result = await accessService.requireAccess({ adminOnly: true });
+    if (result.session?.user?.id !== owner) throw new Error('La cuenta cambió; vuelve a iniciar sesión.');
+    if (!result.access?.allowed || result.access.role !== 'admin') throw new Error('Se requiere acceso de administrador.');
   }
   const read = async (table, columns, order) => {
     await guard();
@@ -210,10 +219,13 @@ export function createRemoteRepositories(client, session, accessService = create
       return { ok: true };
     },
   };
+  const brandColumns = 'id,name,normalized_name,color,aliases,revision,created_at,updated_at,archived_at';
   const brands = {
     async list() {
-      return copy((await read('calc3d_brands',
-        'id,name,normalized_name,color,aliases,revision,created_at,updated_at,archived_at')).map(brand));
+      return copy((await read('calc3d_brands', brandColumns)).map(brand));
+    },
+    async listCatalog() {
+      return copy((await completeCatalogRead('calc3d_brands', `owner_id,${brandColumns}`)).map(brand));
     },
     async createBrand(input) {
       const payload = validateBrand(input);
@@ -296,24 +308,32 @@ export function createRemoteRepositories(client, session, accessService = create
     }
     return data;
   }
+  const referenceColumns = 'id,name,material,brand,brand_id,filament_color,reference_price_clp,source_url,supplier_sku,pending_reasons,provenance';
   const supplierReferences = {
     async list() {
-      return copy((await ownedCompleteRead('calc3d_supplier_references',
-        'id,name,material,brand,brand_id,filament_color,reference_price_clp,source_url,supplier_sku,pending_reasons,provenance')).map(supplierReference));
+      return copy((await ownedCompleteRead('calc3d_supplier_references', referenceColumns)).map(supplierReference));
+    },
+    async listCatalog() {
+      return copy((await completeCatalogRead('calc3d_supplier_references', `owner_id,${referenceColumns}`)).map(supplierReference));
     },
   };
+  const profileColumns = 'id,name,material,brand,brand_id,filament_color,filament_color_hex,source_url,purchase_price,net_weight_grams,revision,created_at,updated_at,archived_at';
   const spoolProfiles = {
     async list() {
-      const columns = 'id,name,material,brand,brand_id,filament_color,filament_color_hex,source_url,purchase_price,net_weight_grams,revision,created_at,updated_at,archived_at';
-      return copy((await ownedCompleteRead('calc3d_spool_profiles', columns)).map(profile));
+      return copy((await ownedCompleteRead('calc3d_spool_profiles', profileColumns)).map(profile));
+    },
+    async listCatalog() {
+      return copy((await completeCatalogRead('calc3d_spool_profiles', `owner_id,${profileColumns}`)).map(profile));
     },
     async createProfile(input) {
+      await adminGuard();
       const payload = validateSpoolProfile(input);
       const row = await saveProfile(payload, null, 0);
       if (row.revision !== 1) invalidProfile();
       return { ok: true, profile: copy(row) };
     },
     async archiveProfile(id, expectedRevision) {
+      await adminGuard();
       validArchiveTarget(id, expectedRevision, 'bobina');
       let row;
       try { row = profile(await write('calc3d_archive_spool_profile', { profile_id: id, expected_revision: expectedRevision })); }
@@ -325,6 +345,7 @@ export function createRemoteRepositories(client, session, accessService = create
       return { ok: true, profile: copy(row) };
     },
     async updateProfile(id, input, expectedRevision) {
+      await adminGuard();
       if (!validProfileId(id)) throw new TypeError('Identificador de bobina inválido.');
       if (!Number.isSafeInteger(expectedRevision) || expectedRevision <= 0 || expectedRevision >= Number.MAX_SAFE_INTEGER) {
         throw new TypeError('La revisión de bobina debe ser un entero positivo válido.');
@@ -344,6 +365,42 @@ export function createRemoteRepositories(client, session, accessService = create
       throw error;
     }
     return profile(row);
+  }
+  // Catalog reads bind every page to the validated session credential, never to a
+  // mutable global client identity. A count mismatch fails closed instead of hiding rows.
+  async function completeCatalogRead(table, columns) {
+    const key = 'id';
+    const incomplete = () => { throw new Error('No se pudo cargar el catálogo completo de bobinas. Recarga e intenta nuevamente.'); };
+    const token = async () => {
+      const value = (await guard())?.access_token;
+      if (typeof value !== 'string' || !value || /\s/u.test(value)) incomplete();
+      return value;
+    };
+    const queryFor = (value, counted, cursor) => {
+      let query = client.from(table).select(columns, ...(counted ? [{ count: 'exact' }] : []));
+      query = query.order(key, { ascending: true }).limit(500);
+      if (cursor !== null) query = query.gt(key, cursor);
+      return query.setHeader('Authorization', `Bearer ${value}`);
+    };
+    const result = [];
+    let cursor = null;
+    let total = null;
+    do {
+      const response = await queryFor(await token(), total === null, cursor);
+      await guard();
+      const page = rows(response);
+      if (total === null) total = response.count;
+      if (!Number.isSafeInteger(total) || total < 0 || page.length > 500 ||
+          (result.length < total && page.length === 0)) incomplete();
+      for (const row of page) {
+        if (!validProfileId(row?.[key]) ||
+            (cursor !== null && row[key] <= cursor)) incomplete();
+        cursor = row[key];
+        result.push(row);
+        if (result.length > total) incomplete();
+      }
+    } while (result.length < total);
+    return result;
   }
   return {
     spoolProfiles,
@@ -367,7 +424,7 @@ export function createRemoteRepositories(client, session, accessService = create
       async listPurchases() { return copy((await read('calc3d_purchases', 'id,created_at,purchase_date,supplier,notes,lines,total,spool_count', 'created_at')).map(purchase)); },
       async listSpools() { return copy((await read('calc3d_spools', 'id,purchase_id,purchase_date,supplier,material,brand,color,purchase_price,net_weight_grams,remaining_grams', 'id')).map(spool)); },
       async savePurchase(input) {
-        await guard();
+        await adminGuard();
         const normalized = validatePurchase(input);
         const row = await write('calc3d_save_purchase', { payload: normalized });
         if (!row.id || !row.created_at || !row.purchase_date) missing();

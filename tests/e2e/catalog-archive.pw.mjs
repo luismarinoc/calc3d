@@ -5,6 +5,7 @@ const brandId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const profileId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const secondId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 function seed(remote) {
+  remote.role = 'admin';
   remote.brands = [{ id: brandId, owner_id: remote.user.id, name: 'Prueba', normalized_name: 'prueba',
     color: '#123456', aliases: ['prueba'], revision: 1, archived_at: null, created_at: stamp, updated_at: stamp }];
   remote.profiles = [profileId, secondId].map((id, i) => ({ id, owner_id: remote.user.id,
@@ -133,15 +134,19 @@ for (const kind of ['marca', 'bobina']) {
       await expect.poll(() => archiveCalls(remote).length).toBe(1);
       await switchOwner(page, remote);
       await expect(page.getByRole('region', { name: 'Marcas' }).getByLabel('Marca guardada')).toHaveValue('');
-      await expect(page.locator('#spool-profile option')).toHaveCount(1);
-      expect(await page.locator('main').textContent()).not.toContain('Prueba');
+      await expect(page.locator('#spool-profile option')).toHaveCount(3);
+      await expect(page.locator('#spool-profile')).toHaveValue('');
+      expect(await page.locator('main').textContent()).toContain('Prueba');
       expect(await page.locator('#spool-name').inputValue()).toBe('');
       expect(await page.locator('#brand-name').inputValue()).toBe('');
     } finally { remote.holdArchive = null; release(); }
     await expect(page.locator('.account-nav')).toContainText('second@example.test');
     await expect(page.getByRole('region', { name: 'Marcas' }).getByLabel('Marca guardada')).toHaveValue('');
-    await expect(page.locator('#spool-profile option')).toHaveCount(1);
-    expect(await page.locator('main').textContent()).not.toContain('Prueba');
-    expect(await remoteRows(page, 'brands')).toEqual([]);
+    await expect(page.locator('#spool-profile option')).toHaveCount(3);
+    await expect(page.locator('#spool-profile')).toHaveValue('');
+    expect(await remoteRows(page, 'brands')).toEqual(remote.brands);
+    expect(await remoteRows(page, 'purchases')).toEqual([]);
+    expect(await remoteRows(page, 'spools')).toEqual([]);
+    expect(await remoteQuotes(page)).toEqual([]);
   });
 }
