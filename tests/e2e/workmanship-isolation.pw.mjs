@@ -89,7 +89,8 @@ test('legacy mode hides workmanship and a legacy copy keeps its stored cost', as
   await expect(page.locator('#workmanship-section')).toHaveJSProperty('hidden', false);
   for (const id of workmanshipInputs) await expect(page.locator(`#${id}`), id).toBeVisible();
   await expectWorkmanshipEmpty(page);
-  await expect(row(page, 'Mano de obra').locator('strong')).toHaveText('$0');
+  // Unused labour is charged nothing, so it earns no summary row.
+  await expect(row(page, 'Mano de obra')).toHaveCount(0);
   expect(await remoteQuotes(page)).toEqual(before);
 });
 
@@ -113,7 +114,7 @@ test('a historical copy never inherits the draft workmanship, legacy or referenc
   await expect(page.locator('#workmanship-section')).toBeVisible();
   await expectWorkmanshipEmpty(page);
   await expect(page.locator('#amount-workmanship')).toContainText('0 min');
-  await expect(row(page, 'Mano de obra').locator('strong')).toHaveText('$0');
+  await expect(row(page, 'Mano de obra')).toHaveCount(0);
   await expect(row(page, 'Costo total').locator('strong')).toHaveText('$105');
   await expect(row(page, 'Material').locator('strong')).toHaveText('$100');
   await expect(row(page, 'Otros costos').locator('strong')).toHaveText('$5');
@@ -161,4 +162,33 @@ test('a reference copy saved with workmanship reopens with its own rate and minu
   await expect(row(page, 'Mano de obra').locator('strong')).toHaveText('$3.000');
   await expect(row(page, 'Costo total').locator('strong')).toHaveText('$10.725');
   expect(await remoteQuotes(page)).toEqual(saved);
+});
+
+// S2/L14: switching unit changes how a time is expressed, never how long it is. The cost must
+// not move when the selector moves, and the domain must keep receiving whole minutes.
+test('switching the time unit converts the fields and leaves the cost untouched', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  const before = await remoteQuotes(page);
+  await fillWorkmanship(page, { rate: 6000, post: 30, packaging: 15, support: 0 });
+  await expect(row(page, 'Mano de obra').locator('strong')).toHaveText('$4.500');
+  await expect(page.locator('label[for="postProcessingMinutes"] .time-label')).toHaveText('Post-procesado · min');
+
+  // To hours: 30 and 15 minutes become 0.5 and 0.25 hours, and the amount does not move.
+  await page.locator('#workmanshipUnit').selectOption('hours');
+  for (const [id, caption] of [['postProcessingMinutes', 'Post-procesado'], ['packagingMinutes', 'Empaque'],
+    ['customerSupportMinutes', 'Atención al cliente']]) {
+    await expect(page.locator(`label[for="${id}"] .time-label`)).toHaveText(`${caption} · hrs`);
+  }
+  await expect(page.locator('#postProcessingMinutes')).toHaveValue('0.5');
+  await expect(page.locator('#packagingMinutes')).toHaveValue('0.25');
+  await expect(row(page, 'Mano de obra').locator('strong')).toHaveText('$4.500');
+
+  // And back: the same worked time returns to minutes with the same cost.
+  await page.locator('#workmanshipUnit').selectOption('minutes');
+  await expect(page.locator('label[for="postProcessingMinutes"] .time-label')).toHaveText('Post-procesado · min');
+  await expect(page.locator('#postProcessingMinutes')).toHaveValue('30');
+  await expect(page.locator('#packagingMinutes')).toHaveValue('15');
+  await expect(row(page, 'Mano de obra').locator('strong')).toHaveText('$4.500');
+  expect(await remoteQuotes(page)).toEqual(before);
 });

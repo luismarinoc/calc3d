@@ -87,11 +87,12 @@
             <div class="fields">
               <!-- Whole CLP and whole minutes: decimals would store an amount that differs
                    from the displayed one, because the server rounds exact numerics. -->
-              <label class="wide" for="workmanshipRatePerHour">Tarifa por hora · CLP<input id="workmanshipRatePerHour" name="workmanshipRatePerHour" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-describedby="workmanship-help"></label>
-              <div class="row-pair workmanship-pair"><label for="postProcessingMinutes">Post-procesado · min<input id="postProcessingMinutes" name="postProcessingMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
-              <label for="packagingMinutes">Empaque · min<input id="packagingMinutes" name="packagingMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label></div>
-              <label class="wide" for="customerSupportMinutes">Atención al cliente · min<input id="customerSupportMinutes" name="customerSupportMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
-              <p class="hint wide" id="workmanship-help">Tu tiempo alrededor de la impresión. Sin tarifa por hora no se cobra: queda en cero.</p>
+              <div class="row-pair rate-pair"><label for="workmanshipRatePerHour">Tarifa por hora · CLP<input id="workmanshipRatePerHour" name="workmanshipRatePerHour" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-describedby="workmanship-help"></label>
+              <label for="workmanshipUnit">Unidad del tiempo<select id="workmanshipUnit" name="workmanshipUnit"><option value="minutes">Minutos</option><option value="hours">Horas</option></select></label></div>
+              <div class="row-pair workmanship-pair"><label for="postProcessingMinutes"><span class="time-label" data-time-label="Post-procesado">Post-procesado · min</span><input id="postProcessingMinutes" name="postProcessingMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+              <label for="packagingMinutes"><span class="time-label" data-time-label="Empaque">Empaque · min</span><input id="packagingMinutes" name="packagingMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label></div>
+              <label class="wide" for="customerSupportMinutes"><span class="time-label" data-time-label="Atención al cliente">Atención al cliente · min</span><input id="customerSupportMinutes" name="customerSupportMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+              <p class="hint wide" id="workmanship-help">Tu tiempo alrededor de la impresión. Sin tarifa por hora no se cobra: queda en cero. En horas se redondea al minuto.</p>
             </div>
           </div>
         </section>

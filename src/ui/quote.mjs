@@ -70,6 +70,17 @@ export function evaluate(form, catalog = demoSpools) {
       if (raw === undefined || String(raw).trim() === '' || !Number.isFinite(Number(raw)) || Number(raw) <= 0) return invalid('El multiplicador debe ser un número mayor que cero.', selected === 'custom' ? 'customMultiplier' : 'multiplierPreset');
       numbers.multiplier = Number(raw);
     }
+    // The unit only changes how the three times are typed. Whole minutes reach the domain and
+    // the server either way, so the stored amount never depends on the selected unit.
+    const unit = form.workmanshipUnit;
+    if (unit !== undefined && String(unit) !== '' && !['minutes', 'hours'].includes(unit)) {
+      return invalid('Selecciona minutos u horas para el tiempo de trabajo.', 'workmanshipUnit');
+    }
+    if (unit === 'hours') {
+      for (const key of ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']) {
+        numbers[key] = Math.round(numbers[key] * 60);
+      }
+    }
   }
   if (!Number.isSafeInteger(numbers.hours)) return invalid('Las horas deben ser un entero no negativo.', 'hours');
   if (!Number.isInteger(numbers.minutes) || numbers.minutes > 59) return invalid('Los minutos deben estar entre 0 y 59.', 'minutes');

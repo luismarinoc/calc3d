@@ -22,16 +22,22 @@ an already-saved record means. The new labour cost is therefore its own breakdow
 keep their historical meaning and their existing presentation untouched.
 
 S3. Shipping and packaging is a section with `Caja y empaque · CLP`, `Costo de envío · CLP`, and
-`¿Quién paga el envío?` offering exactly three options: `Solo referencia`, `Lo paga el cliente`, `Lo absorbo yo`.
-Packaging is always the seller's cost. With `Solo referencia` the shipping amount does not enter the total and
-the summary shows it in a distinct reference row.
+`¿Quién paga el envío?` offering exactly TWO options: `Solo referencia` and `Lo paga el cliente`.
+
+Packaging is always the seller's cost and is part of the cost the multiplier applies to. Shipping never enters
+the cost and never carries the sale multiplier. With `Solo referencia` it does not affect any total and the
+summary shows it in a distinct reference row. With `Lo paga el cliente` it is added to the final price after the
+multiplier, so the seller's profit is unchanged and the shipping amount is passed through exactly.
+
+The artboard's third option, `Lo absorbo yo`, is deliberately NOT implemented: see Log L14.
 
 S4. A job may consume more than one filament. Material is a list of rows, each row a spool plus its grams, with
 `+ Agregar filamento` to add one and a per-row remove control. The material subtotal is the sum of the rows, and
 the section caption states the total grams and the number of colours.
 
 S5. The summary panel lists each cost with its own proportion bar and its share of the total as a percentage,
-sorted by weight. Reference-only amounts are shown as such and excluded from the total. It keeps the existing
+sorted by weight. The `Mano de obra` row is hidden when it is zero, unlike `Otros costos`, which keeps its
+current always-visible behaviour. Reference-only amounts are shown as such and excluded from the total. It keeps the existing
 `Costo total`, sale price and `Ganancia estimada` values and the existing CLP `es-CL` formatting without decimals.
 
 S6. The quotation can be downloaded as a PDF.
@@ -43,12 +49,20 @@ never saved with, and must not attribute new fields to a record that lacks them.
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1 | Layout: `index.html`, `src/styles.css`, affected e2e layout tests | |
-| T2 | S2 | Labour breakdown: form fields, `src/ui/quote.mjs`, `src/app.mjs` summary | |
+| T1 | S1 | Layout: `index.html`, `src/styles.css`, affected e2e layout tests | 970ae8b |
+| T2 | S2 | Labour breakdown: form, `src/ui/quote.mjs`, `src/app.mjs`, SQL migration | 970ae8b |
 | T3 | S3 | Shipping and packaging: `src/domain/reference-costs.mjs` + UI | |
 | T4 | S4, S7 | Multi-filament material rows: domain contract + UI + historical compatibility | |
 | T5 | S5 | Summary proportions | |
 | T6 | S6 | PDF export | |
+
+## Slice boundaries
+
+T1 and T2 landed in one commit (`970ae8b`) instead of two. The labour section was written into `index.html` and
+`src/app.mjs` before the layout commit closed, so the two became inseparable without cutting the diff by hand.
+The commit also carries `design/calculator-redesign/` (three artboards, about 1,400 lines of self-contained
+HTML), which pushes the reported slice well past the ~400-line guide. Reviewable code in it is roughly 400 lines;
+the rest is design reference and tests. Remaining tasks land one commit each, closing before the next starts.
 
 ## Log
 
@@ -65,6 +79,16 @@ L3. Design `design/calculator-redesign/` holds three directions; `03-mesa-de-tra
 and `01-costo-a-la-vista.html` and `02-flujo-por-pasos.html` remain alternatives. The reference site's green palette
 and multicolour doughnut were deliberately not adopted: the artboards use only `design/system.md` tokens, and the
 cost distribution uses proportion plus label plus percentage instead of colour alone.
+
+L14. User decisions after reviewing T2, with one correction. Shipping: `Lo absorbo yo` was dropped from the
+selector. The user first chose an interpretation under which an absorbed shipping cost is added to what the
+client pays, which makes it numerically identical to `Lo paga el cliente` (same total, same profit) and leaves
+the selector with two indistinguishable options. Told about the collapse, the user chose to remove the option
+rather than redefine it, so shipping has exactly two modes.
+
+Also decided: multi-filament is added as a list without changing the existing single-spool field, so no saved
+record changes shape; the `Minutos / Horas` selector is reinstated in the labour section; and the
+`Mano de obra` summary row is hidden when it is zero.
 
 L13. Independent verification of the workmanship migration (risk items 1 and 3). Confirmed with a live stub that
 `calc3d_save_quote` -> `calc3d_quotable_payload` (which returns the payload unmodified) -> `calc3d_save_quote_core`
@@ -98,7 +122,9 @@ rather than relaxing the two webkit-phone assertions that caught it.
 L9. Deliberate deviation from the artboard in S2: the artboard shows a `Minutos / Horas` unit selector beside the
 hourly rate. It is not implemented. A single selector that reinterprets three separate time fields makes both the
 entered value and the saved record ambiguous, and the artboard itself shows `Minutos` selected. The three fields
-are therefore labelled explicitly in minutes (`Post-procesado · min`, `Empaque · min`, `Atención al cliente · min`).
+were therefore labelled explicitly in minutes. SUPERSEDED by L14: the user asked for the selector. The stored
+value stays unambiguous because the domain always receives minutes; the selector only changes how the three
+numbers are entered, and the chosen unit is kept in the form snapshot so reopening a copy shows what was typed.
 
 L8. The user authorised extending the SQL integrity function and confirmed there are REAL saved quotations in
 production. Every migration for S2, S3 and S4 must therefore be additive only: no rewrite of existing rows, no

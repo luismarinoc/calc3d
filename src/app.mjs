@@ -134,7 +134,7 @@ function values() {
   const data = Object.fromEntries([...new FormData(form).entries()]);
   if (data.calculationMode !== 'reference') {
     for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier',
-      ...workmanshipInputs]) delete data[name];
+      ...workmanshipFields]) delete data[name];
   }
   const spool = selectedSpool(catalog, data.spoolId, pinnedSpool);
   if (spool) {
@@ -161,10 +161,40 @@ function row(parent, label, amount, presentation = '') {
 // Current costs the legacy calculator never had. A legacy copy must neither show them
 // nor inherit them from the draft it replaces.
 const workmanshipInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes', 'workmanshipRatePerHour'];
+const workmanshipFields = [...workmanshipInputs, 'workmanshipUnit'];
 function clearWorkmanship() {
   for (const name of workmanshipInputs) {
     const field = form.elements.namedItem(name);
     if (field) field.value = '';
+  }
+  const unit = form.elements.namedItem('workmanshipUnit');
+  if (unit) unit.value = 'minutes';
+  showTimeUnit();
+}
+const timeInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes'];
+let timeUnit = 'minutes';
+/**
+ * The selector changes how the three times are expressed, never how long they are: switching
+ * unit converts what is on screen, so the cost does not move. Minutes always reach the domain.
+ */
+function showTimeUnit({ convert = false } = {}) {
+  const hours = form.elements.namedItem('workmanshipUnit')?.value === 'hours';
+  const unit = hours ? 'hours' : 'minutes';
+  if (convert && unit !== timeUnit) {
+    for (const name of timeInputs) {
+      const field = form.elements.namedItem(name);
+      const value = Number(field?.value);
+      if (!field || field.value === '' || !Number.isFinite(value)) continue;
+      field.value = String(hours ? Math.round(value / 60 * 100) / 100 : Math.round(value * 60));
+    }
+  }
+  timeUnit = unit;
+  for (const label of document.querySelectorAll('.time-label')) {
+    label.textContent = `${label.dataset.timeLabel} · ${hours ? 'hrs' : 'min'}`;
+  }
+  for (const name of timeInputs) {
+    const field = form.elements.namedItem(name);
+    if (field) field.step = hours ? '0.25' : '1';
   }
 }
 
@@ -196,7 +226,8 @@ function showSectionAmounts(result) {
   sectionAmount('#amount-production', production, `${hours} h ${minutes} min`);
   const worked = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']
     .reduce((sum, name) => sum + (Number(form.elements.namedItem(name)?.value) || 0), 0);
-  sectionAmount('#amount-workmanship', result.breakdown.workmanship ?? 0, `${worked} min`);
+  const inHours = form.elements.namedItem('workmanshipUnit')?.value === 'hours';
+  sectionAmount('#amount-workmanship', result.breakdown.workmanship ?? 0, `${worked} ${inHours ? 'hrs' : 'min'}`);
 }
 function canSaveSpool() {
   return catalog.some(item => item.id === spoolSelect.value) ||
@@ -233,6 +264,9 @@ function render() {
   for (const [key, value] of Object.entries(result.breakdown)) {
     if (key === 'maintenance') {
       if (historicalCosts > 0) row(content, 'Costos históricos', historicalCosts);
+      // Labour is only listed when it is actually charged; an unused rate adds no row.
+    } else if (key === 'workmanship') {
+      if (value > 0) row(content, labels[key], value);
     } else if (key !== 'labor') row(content, labels[key], value);
   }
   row(content, 'Costo total', result.totalCost, 'cost-total');
@@ -287,6 +321,7 @@ function renderHistory() {
       setClient(saved.client);
       // A record saved before workmanship existed must not inherit the draft's values.
       clearWorkmanship();
+      // The copy's own unit relabels the fields; its numbers are already in that unit.
       for (const [name, value] of Object.entries(saved.form || {})) {
         const field = form.elements.namedItem(name);
         if (field && name !== 'printerProfile') field.value = value;
@@ -306,6 +341,7 @@ function renderHistory() {
       document.querySelector('#legacy-notice').hidden = saved.form?.calculationMode === 'reference';
       spoolPicker.sync();
       describeSpool();
+      showTimeUnit();
       toggleMode();
       togglePurpose(false);
       render();
@@ -354,6 +390,7 @@ form.addEventListener('change', (event) => {
     const printer = settings.snapshot()?.printers.find((item) => item.id === printerSelect.value);
     if (printer) applyPrinter(printer);
   }
+  if (event.target.name === 'workmanshipUnit') showTimeUnit({ convert: true });
   if (event.target.name === 'purpose') togglePurpose();
   if (event.target.name === 'multiplierPreset') toggleMode();
   render();

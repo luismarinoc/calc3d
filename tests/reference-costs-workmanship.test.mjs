@@ -56,6 +56,37 @@ test('every empty workmanship entry path sends numeric zero', () => {
   }
 });
 
+// S2: the unit selector only changes how the three numbers are typed. The domain and the
+// server always receive whole minutes, so the stored amount is never unit-dependent.
+test('the hours unit becomes whole minutes before costing', () => {
+  const evaluated = evaluate({ ...form, workmanshipUnit: 'hours', workmanshipRatePerHour: '6000',
+    postProcessingMinutes: '0.5', packagingMinutes: '0.25', customerSupportMinutes: '0' }, catalog);
+  assert.equal(evaluated.error, null);
+  assert.equal(evaluated.input.postProcessingMinutes, 30);
+  assert.equal(evaluated.input.packagingMinutes, 15);
+  assert.equal(evaluated.result.breakdown.workmanship, 4500);
+});
+
+test('a fractional hour rounds to the minute, keeping the client and the server in step', () => {
+  const evaluated = evaluate({ ...form, workmanshipUnit: 'hours', workmanshipRatePerHour: '6000',
+    postProcessingMinutes: '0.33', packagingMinutes: '0', customerSupportMinutes: '0' }, catalog);
+  assert.equal(evaluated.input.postProcessingMinutes, 20);
+  assert.ok(Number.isInteger(evaluated.input.postProcessingMinutes));
+});
+
+test('minutes stay the default unit and are never converted', () => {
+  for (const patch of [{}, { workmanshipUnit: 'minutes' }]) {
+    const evaluated = evaluate({ ...form, ...patch, workmanshipRatePerHour: '6000',
+      postProcessingMinutes: '30', packagingMinutes: '0', customerSupportMinutes: '0' }, catalog);
+    assert.equal(evaluated.input.postProcessingMinutes, 30);
+    assert.equal(evaluated.result.breakdown.workmanship, 3000);
+  }
+});
+
+test('an unknown unit is rejected instead of silently costing minutes', () => {
+  assert.equal(evaluate({ ...form, workmanshipUnit: 'days' }, catalog).field, 'workmanshipUnit');
+});
+
 // S2: the client rejects the shapes the SQL validator now refuses, before any request.
 test('negative rate and non-numeric minutes are blocked before the request', () => {
   assert.equal(evaluate({ ...form, workmanshipRatePerHour: '-1' }, catalog).field,
