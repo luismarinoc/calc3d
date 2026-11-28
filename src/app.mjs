@@ -1,4 +1,4 @@
-import { evaluate } from './ui/quote.mjs';
+import { evaluate, FILAMENT_LIMIT, filamentFields } from './ui/quote.mjs';
 import { createRemoteRepositories } from './data/supabase.mjs';
 import { protectPage } from './auth/protected-page.mjs';
 import { buildSpoolCatalog } from './ui/spool-catalog.mjs';
@@ -134,7 +134,7 @@ function values() {
   const data = Object.fromEntries([...new FormData(form).entries()]);
   if (data.calculationMode !== 'reference') {
     for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier',
-      ...workmanshipFields, ...shippingFields]) delete data[name];
+      ...workmanshipFields, ...shippingFields, ...filamentFields]) delete data[name];
   }
   const spool = selectedSpool(catalog, data.spoolId, pinnedSpool);
   if (spool) {
@@ -213,6 +213,93 @@ function clearShipping() {
   const payer = form.elements.namedItem('shippingPayer');
   if (payer) payer.value = 'reference';
 }
+/**
+ * A job may consume up to four filaments. Row 1 is the existing `spoolId`/`grams` pair;
+ * rows 2 to 4 are the indexed fields the server accepts, each picking its bobina from the
+ * same catalog, so a price or a weight is never typed by hand. A row is offered exactly
+ * when it holds something: a cleared row is a removed row, and no separate state can ever
+ * disagree with the form. The legacy calculation never knew them, so `values()` drops them
+ * and the rows stay out of a legacy copy.
+ */
+const filamentIndexes = Array.from({ length: FILAMENT_LIMIT - 1 }, (_unused, offset) => offset + 2);
+const filamentControls = (index) => ({
+  row: document.querySelector(`#filament-row-${index}`),
+  spool: form.elements.namedItem(`filamentSpoolId${index}`),
+  grams: form.elements.namedItem(`filamentGrams${index}`),
+});
+const filamentFilled = (index) => {
+  const { spool, grams } = filamentControls(index);
+  return (spool?.value ?? '') !== '' || (grams?.value ?? '') !== '';
+};
+function selectFilamentSpool(index, value) {
+  const { spool } = filamentControls(index);
+  if (!spool) return;
+  // Keep a bobina that left the catalog explicit instead of silently dropping its filament.
+  if (value !== '' && ![...spool.options].some((option) => option.value === value)) {
+    spool.add(new Option(`Bobina no disponible · ${value}`, value));
+  }
+  spool.value = value;
+}
+/** The extra rows read the same catalog as `spoolId`, in the same display order. */
+function refreshFilamentOptions() {
+  for (const index of filamentIndexes) {
+    const { spool } = filamentControls(index);
+    if (!spool) continue;
+    const chosen = spool.value;
+    spool.replaceChildren();
+    spool.add(new Option('Sin bobina adicional', ''));
+    for (const item of orderSpoolsForDisplay(catalog)) spool.add(new Option(item.label, item.id));
+    spool.value = [...spool.options].some((option) => option.value === chosen) ? chosen : '';
+  }
+}
+function syncFilamentRows() {
+  const reference = form.elements.namedItem('calculationMode').value === 'reference';
+  let used = 0;
+  for (const index of filamentIndexes) {
+    const filled = filamentFilled(index);
+    if (filled) used += 1;
+    const { row } = filamentControls(index);
+    if (row) row.hidden = !reference || !filled;
+  }
+  // Four is the ceiling the server enforces, and an empty catalog has nothing to offer.
+  document.querySelector('#add-filament').hidden = !reference || !catalog.length || used >= filamentIndexes.length;
+}
+function clearFilaments() {
+  for (const index of filamentIndexes) {
+    const { spool, grams } = filamentControls(index);
+    if (spool) spool.value = '';
+    if (grams) grams.value = '';
+  }
+}
+function addFilament() {
+  const next = filamentIndexes.find((index) => !filamentFilled(index));
+  if (next === undefined || !catalog.length) return;
+  // The first catalog identity, as row 1 uses: a row never takes its price from display order.
+  selectFilamentSpool(next, catalog[0].id);
+  syncFilamentRows();
+  render();
+}
+function removeFilament(index) {
+  // The rows below move up, so what is left always reads as a contiguous list.
+  const remaining = filamentIndexes.filter((position) => position !== index && filamentFilled(position))
+    .map((position) => {
+      const { spool, grams } = filamentControls(position);
+      return { spool: spool?.value ?? '', grams: grams?.value ?? '' };
+    });
+  clearFilaments();
+  for (const [offset, value] of remaining.entries()) {
+    const target = filamentIndexes[offset];
+    selectFilamentSpool(target, value.spool);
+    const { grams } = filamentControls(target);
+    if (grams) grams.value = value.grams;
+  }
+  syncFilamentRows();
+  render();
+}
+document.querySelector('#add-filament').addEventListener('click', addFilament);
+for (const button of document.querySelectorAll('[data-remove-filament]')) {
+  button.addEventListener('click', () => removeFilament(Number(button.dataset.removeFilament)));
+}
 const timeInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes'];
 let timeUnit = 'minutes';
 /**
@@ -262,7 +349,12 @@ function showSectionAmounts(result) {
     return;
   }
   const grams = Number(form.elements.namedItem('grams').value);
-  sectionAmount('#amount-material', result.breakdown.material, Number.isFinite(grams) ? `${grams} g` : '');
+  // A job can weigh more than its first row: the subtotal is the whole material and the
+  // caption the whole weight, with the number of colours only when there is more than one.
+  const weight = Number.isFinite(result.filamentGrams) ? result.filamentGrams : grams;
+  const colours = (current?.input?.filaments ?? []).filter((entry) => entry.grams > 0).length;
+  sectionAmount('#amount-material', result.breakdown.material,
+    Number.isFinite(weight) ? `${weight} g${colours > 1 ? ` · ${colours} colores` : ''}` : '');
   const production = result.breakdown.electricity + result.breakdown.wear + result.breakdown.allowance + result.breakdown.extras;
   const hours = Number(form.elements.namedItem('hours').value) || 0;
   const minutes = Number(form.elements.namedItem('minutes').value) || 0;
@@ -396,9 +488,11 @@ function renderHistory() {
       const saved = await repositories.quotes.get(record.id);
       if (!saved || !accessible) return;
       setClient(saved.client);
-      // A record saved before workmanship or shipping existed must not inherit the draft's values.
+      // A record saved before workmanship, shipping or multi-filament existed must not
+      // inherit the draft's values: the loop below assigns only the keys the record has.
       clearWorkmanship();
       clearShipping();
+      clearFilaments();
       // The copy's own unit relabels the fields; its numbers are already in that unit.
       for (const [name, value] of Object.entries(saved.form || {})) {
         const field = form.elements.namedItem(name);
@@ -415,6 +509,8 @@ function renderHistory() {
         spoolSelect.append(missing);
         spoolSelect.value = savedSpoolId;
       }
+      // The loop cannot select a bobina the catalog no longer offers; restore it explicitly.
+      for (const index of filamentIndexes) selectFilamentSpool(index, String(saved.form?.[`filamentSpoolId${index}`] ?? ''));
       form.elements.namedItem('calculationMode').value = saved.form?.calculationMode === 'reference' ? 'reference' : 'legacy';
       document.querySelector('#legacy-notice').hidden = saved.form?.calculationMode === 'reference';
       spoolPicker.sync();
@@ -441,6 +537,7 @@ function toggleMode() {
   // Never offer an input whose value the legacy calculation would silently discard.
   document.querySelector('#workmanship-section').hidden = !reference;
   document.querySelector('#shipping-section').hidden = !reference;
+  syncFilamentRows();
   render();
 }
 function togglePurpose(reset = true) {
@@ -470,6 +567,8 @@ form.addEventListener('change', (event) => {
     if (printer) applyPrinter(printer);
   }
   if (event.target.name === 'workmanshipUnit') showTimeUnit({ convert: true });
+  // Choosing the empty bobina empties the row, so the list and the add control follow it.
+  if (filamentIndexes.some((index) => event.target.name === `filamentSpoolId${index}`)) syncFilamentRows();
   if (event.target.name === 'purpose') togglePurpose();
   if (event.target.name === 'multiplierPreset') toggleMode();
   render();
@@ -545,7 +644,8 @@ function clearAccount() {
   accessible = false; repositories = null; printerState = null; historyRecords = []; historyError = ''; settings.error = null;
   catalog = []; pinnedSpool = null; spoolSelect.replaceChildren(); spoolPicker.render([], true); printerSelect.replaceChildren(); pinnedPrinter = null;
   historicalCopy = false; document.querySelector('#printer-name-current').textContent = '';
-  setClient(); form.reset(); document.querySelector('#result-content').replaceChildren(); showSectionAmounts(null);
+  setClient(); form.reset(); clearFilaments(); refreshFilamentOptions(); syncFilamentRows();
+  document.querySelector('#result-content').replaceChildren(); showSectionAmounts(null);
   catalogError.hidden = true; catalogError.firstChild.textContent = '';
   document.querySelector('#history-list').replaceChildren();
   document.querySelector('#feedback').textContent = '';
@@ -569,6 +669,8 @@ await protectPage({ onClear: clearAccount, onReady: async ({ client, session }, 
     try { remembered = sessionStorage.getItem(`calc3d-spool-selection:${session.user.id}`); } catch { /* Optional selection memory. */ }
     if (catalog.some(item => item.id === `profile:${remembered}`)) spoolSelect.value = `profile:${remembered}`;
     spoolPicker.render(orderSpoolsForDisplay(catalog), false);
+    // The extra filament rows follow the same catalog, so they change with the account.
+    refreshFilamentOptions();
     catalogError.hidden = true; settings.error = null; accessible = true;
     initializeDraft(); renderHistory();
   } catch {

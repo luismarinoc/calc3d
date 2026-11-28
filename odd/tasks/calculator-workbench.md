@@ -52,9 +52,9 @@ never saved with, and must not attribute new fields to a record that lacks them.
 | T1 | S1 | Layout: `index.html`, `src/styles.css`, affected e2e layout tests | 970ae8b |
 | T2 | S2 | Labour breakdown: form, `src/ui/quote.mjs`, `src/app.mjs`, SQL migration | 970ae8b |
 | T3 | S3 | Shipping and packaging: domain, SQL migration, UI, e2e | 57f7e14 |
-| T4 | S4, S7 | Multi-filament material rows: domain contract + UI + historical compatibility | |
+| T4 | S4, S7 | Multi-filament: domain, SQL migration, UI, e2e | pending |
 | T5 | S5 | Summary proportions | d848933 |
-| T6 | S6 | PDF export via the browser's print-to-PDF, PRODUCT.md | pending |
+| T6 | S6 | PDF export via the browser's print-to-PDF, PRODUCT.md | d988fc2 |
 
 ## Slice boundaries
 
@@ -79,6 +79,16 @@ L3. Design `design/calculator-redesign/` holds three directions; `03-mesa-de-tra
 and `01-costo-a-la-vista.html` and `02-flujo-por-pasos.html` remain alternatives. The reference site's green palette
 and multicolour doughnut were deliberately not adopted: the artboards use only `design/system.md` tokens, and the
 cost distribution uses proportion plus label plus percentage instead of colour alone.
+
+L17. Multi-filament shape, decided by the user against the recommendation and made safe. The list carries every
+filament including the first, which therefore repeats `spool` and `grams`. Because it repeats, the two are never
+allowed to disagree: a first entry contradicting `spool`/`grams` is rejected, independently in JavaScript and in
+PostgreSQL, so the duplication is one truth plus a check rather than two possible truths. The ceiling of four is
+enforced by the server, not by the form. An absent list keeps the single-spool path byte-identical.
+
+The SQL RED is worth recording: before the migration, all fourteen new invalid shapes (a negative filament price,
+a zero net weight, a list of five, a contradicting first entry) were ACCEPTED by the server, not rejected with a
+different message. The validation was not ceremony.
 
 L16. T1 left stale layout assertions in TWO more suites than the explorer mapped, found only when the FULL e2e
 suite was run at T6 instead of just the suites believed affected. Their names hid them: `printer-profiles-results`

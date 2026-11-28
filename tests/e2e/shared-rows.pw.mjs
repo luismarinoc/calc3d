@@ -168,7 +168,11 @@ test('paired controls inside a section align their tops, sizes and captions', as
     await page.setViewportSize({ width, height: width === 1280 ? 800 : 900 });
     await geometry(page);
     for (const id of ['extraProductionCost', 'save']) {
-      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      // Centred rather than minimally scrolled: the form is taller since Material grew its
+      // filament rows, and a minimal scroll can leave a fractional sliver of a control
+      // outside the viewport. The requirement is unchanged: each control must be brought
+      // entirely into view.
+      await page.locator(`#${id}`).evaluate((element) => element.scrollIntoView({ block: 'center' }));
       await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });
     }
     await summaryStaysVisible(page);

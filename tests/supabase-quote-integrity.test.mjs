@@ -9,7 +9,8 @@ import { calculateQuote } from '../src/domain/costs.mjs';
 import { calculateReferenceQuote } from '../src/domain/reference-costs.mjs';
 
 const paths = ['202610210001_calc3d_storage.sql', '202610210002_calc3d_invitations.sql', '202610260002_calc3d_quote_integrity.sql',
-  '202611280001_calc3d_workmanship.sql', '202611280002_calc3d_shipping.sql'].map(name => resolve('supabase/migrations', name));
+  '202611280001_calc3d_workmanship.sql', '202611280002_calc3d_shipping.sql',
+  '202611280003_calc3d_filaments.sql'].map(name => resolve('supabase/migrations', name));
 const owner = 'ab174a71-71c7-4cd7-8a4f-60ebd5f99fd6';
 const member = '11111111-1111-4111-8111-111111111111';
 function call(program, args) {
@@ -85,7 +86,7 @@ test('public admission derives new quote totals from input and preserves histori
     const beforeBreakdown = Object.fromEntries(Object.entries(beforeExpected.breakdown)
       .filter(([key]) => !['workmanship', 'packaging'].includes(key)));
     const beforeResult = Object.fromEntries(Object.entries({ ...beforeExpected, breakdown: beforeBreakdown })
-      .filter(([key]) => !['shippingAmount', 'shippingPaidByClient', 'clientTotal'].includes(key)));
+      .filter(([key]) => !['shippingAmount', 'shippingPaidByClient', 'clientTotal', 'filamentGrams'].includes(key)));
     const beforePayload = payload('reference', beforeSource, { ...beforeExpected, breakdown: beforeBreakdown });
     const beforeSaved = JSON.parse(ok(auth(owner, `with saved as (select * from public.calc3d_save_quote(${literal(beforePayload)}))
       select jsonb_build_object('number', number, 'result', result)::text from saved;`)));
@@ -115,6 +116,19 @@ test('public admission derives new quote totals from input and preserves histori
       'a payload without shipping inputs keeps the total it was stored with before the migration');
     assert.deepEqual(Object.fromEntries(Object.entries(shippingSaved.breakdown).filter(([key]) => key !== 'packaging')),
       afterSaved.breakdown, 'and keeps every component it was stored with');
+    // Additive promise for the filament list: the stored row and the same payload survive this migration too.
+    const preFilamentRow = ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where number='${beforeSaved.number}'`));
+    call('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-f', paths[5]]);
+    assert.equal(ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where number='${beforeSaved.number}'`)), preFilamentRow,
+      'the filament migration must not rewrite or re-derive an already stored reference row');
+    assert.equal(ok(`select result::text from public.calc3d_quotes where number='COT-000099'`), baseline);
+    const filamentSaved = JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(beforePayload)});`)));
+    assert.equal(filamentSaved.filamentGrams, beforeSource.grams, 'an absent list reports the single spool weight');
+    assert.equal(filamentSaved.totalCost, shippingSaved.totalCost,
+      'a payload without a filament list keeps the total it was stored with before the migration');
+    assert.deepEqual(filamentSaved.breakdown, shippingSaved.breakdown, 'and keeps every component it was stored with');
+    assert.deepEqual(Object.fromEntries(Object.entries(filamentSaved).filter(([key]) => key !== 'filamentGrams')),
+      shippingSaved, 'and gains nothing but the derived weight');
     const check = resolve('supabase/tests/quote-integrity.sql');
     call('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-f', check]);
     for (const mode of ['legacy', 'reference']) for (const purpose of ['sale', 'internal', 'gift']) {
@@ -152,6 +166,30 @@ test('public admission derives new quote totals from input and preserves histori
       'shipping must not inflate the profit');
     assert.equal(shippingDerived.breakdown.allowance, beforeSaved.result.breakdown.allowance,
       'packaging must stay outside the allowance base');
+    // The multi-filament list is summed server-side; a forged material and weight are discarded.
+    const filamentSource = { ...shippingSource, filaments: [
+      { purchasePrice: shippingSource.spool.purchasePrice, netWeightGrams: shippingSource.spool.netWeightGrams, grams: shippingSource.grams },
+      { purchasePrice: 30000, netWeightGrams: 1000, grams: 50 }] };
+    const filamentCorrect = expected('reference', filamentSource);
+    const filamentDerived = JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(payload('reference', filamentSource,
+      { ...filamentCorrect, filamentGrams: 1,
+        breakdown: { ...filamentCorrect.breakdown, material: shippingCorrect.breakdown.material } }))});`)));
+    assert.deepEqual(filamentDerived, filamentCorrect, 'reference material must be recomputed from the whole list');
+    assert.equal(filamentDerived.filamentGrams, shippingSource.grams + 50);
+    assert.equal(filamentDerived.breakdown.material,
+      Number((shippingCorrect.breakdown.material + 1500).toFixed(2)), '50 g at 30 CLP/g on top of the first spool');
+    assert.equal(filamentDerived.breakdown.allowance,
+      Number((shippingDerived.breakdown.allowance + 1500 * reference.errorPercent / 100).toFixed(2)),
+      'the allowance follows the whole material, moving with the second filament');
+    // The list repeats the single spool, so a first entry that contradicts it is refused, not silently preferred.
+    for (const first of [{ purchasePrice: 22001, netWeightGrams: 1000, grams: 294 },
+      { purchasePrice: 22000, netWeightGrams: 999, grams: 294 },
+      { purchasePrice: 22000, netWeightGrams: 1000, grams: 295 }]) {
+      const contradicting = psql(auth(owner, `select result::text from public.calc3d_save_quote(${literal(payload('reference',
+        { ...filamentSource, filaments: [first, filamentSource.filaments[1]] }, filamentCorrect))});`));
+      assert.notEqual(contradicting.status, 0, `first entry ${JSON.stringify(first)} must be rejected`);
+      assert.match(contradicting.stderr, /Invalid quote input/);
+    }
     // Legacy mode gains no input: the workmanship keys are ignored there exactly as before the migration.
     const legacyWithWorkmanship = payload('legacy', { ...input, postProcessingMinutes: 25,
       packagingMinutes: 10, customerSupportMinutes: 5, workmanshipRatePerHour: 4500 }, expected('legacy', input));
@@ -162,10 +200,15 @@ test('public admission derives new quote totals from input and preserves histori
       shippingPayer: 'client' }, expected('legacy', input));
     const legacySaved = JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(legacyWithShipping)});`)));
     assert.deepEqual(legacySaved, previousResult, 'legacy saves must gain no packaging, shipping or clientTotal');
+    // Legacy mode gains no filament list either: the key is ignored exactly as before the migration.
+    const legacyWithFilaments = payload('legacy', { ...input,
+      filaments: [{ purchasePrice: 1, netWeightGrams: 1, grams: 9999 }] }, expected('legacy', input));
+    assert.deepEqual(JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(legacyWithFilaments)});`))),
+      previousResult, 'legacy saves must gain no filamentGrams and keep their single-spool material');
     // Existing method with omitted mode, accepted by original clients, remains unchanged.
     const valid = payload('legacy', input);
     assert.deepEqual(JSON.parse(ok(auth(member, `select result::text from public.calc3d_save_quote(${literal(valid)});`))), valid.result);
-    assert.equal(ok(auth(owner, 'select next_number from public.calc3d_quote_counters')), '24');
+    assert.equal(ok(auth(owner, 'select next_number from public.calc3d_quote_counters')), '31');
     assert.equal(ok(auth(member, 'select next_number from public.calc3d_quote_counters')), '2');
   } finally {
     if (started) call('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']);

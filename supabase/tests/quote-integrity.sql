@@ -17,6 +17,14 @@ declare ref_ship jsonb := ref_base || jsonb_build_object(
     'breakdown', ref_base->'result'->'breakdown' || '{"packaging":5}'::jsonb,
     'totalCost', 66, 'basePrice', 132, 'finalPrice', 132, 'commercialProfit', 66,
     'shippingAmount', 1, 'shippingPaidByClient', false, 'clientTotal', 7));
+-- Reference payload carrying a two-filament list whose first entry repeats the single spool, with a
+-- forged material and weight the server must discard: 10 g at 1 CLP/g plus 5 g at 2 CLP/g.
+declare ref_fil jsonb := ref_ship || jsonb_build_object(
+  'input', ref_ship->'input' ||
+    '{"filaments":[{"purchasePrice":100,"netWeightGrams":100,"grams":10},{"purchasePrice":200,"netWeightGrams":100,"grams":5}]}'::jsonb,
+  'result', ref_ship->'result' || jsonb_build_object(
+    'breakdown', ref_ship->'result'->'breakdown' || '{"material":10}'::jsonb,
+    'totalCost', 66, 'basePrice', 132, 'finalPrice', 132, 'commercialProfit', 66, 'filamentGrams', 10));
 declare before_rows jsonb; before_counter jsonb; state text; message text; candidate jsonb;
 begin
   for candidate in select value from jsonb_array_elements(jsonb_build_array(
@@ -69,7 +77,25 @@ begin
       jsonb_build_object('payload', jsonb_set(ref_ship, '{result,breakdown,packaging}', '"5"'::jsonb), 'message', 'Invalid quote breakdown'),
       jsonb_build_object('payload', jsonb_set(ref_ship, '{result,shippingAmount}', '"3000"'::jsonb), 'message', 'Invalid quote financial result'),
       jsonb_build_object('payload', jsonb_set(ref_ship, '{result,clientTotal}', '-1'::jsonb), 'message', 'Invalid quote financial result'),
-      jsonb_build_object('payload', jsonb_set(ref_ship, '{result,shippingPaidByClient}', '"true"'::jsonb), 'message', 'Invalid quote financial result')
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{result,shippingPaidByClient}', '"true"'::jsonb), 'message', 'Invalid quote financial result'),
+      -- The filament list itself: shape, the 1..4 bounds, each entry's numeric rules, and the
+      -- agreement between its first entry and the single spool it repeats.
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments}', '[]'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments}', '{}'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments}', 'null'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments}',
+        '[{"purchasePrice":100,"netWeightGrams":100,"grams":10},{"purchasePrice":1,"netWeightGrams":1,"grams":1},{"purchasePrice":1,"netWeightGrams":1,"grams":1},{"purchasePrice":1,"netWeightGrams":1,"grams":1},{"purchasePrice":1,"netWeightGrams":1,"grams":1}]'::jsonb),
+        'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,0,purchasePrice}', '101'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,0,netWeightGrams}', '99'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,0,grams}', '11'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,1,netWeightGrams}', '0'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,1,grams}', '-1'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,1,purchasePrice}', '"200"'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,1}', '{"purchasePrice":200,"netWeightGrams":100}'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{input,filaments,1}', '5'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{result,filamentGrams}', '"15"'::jsonb), 'message', 'Invalid quote financial result'),
+      jsonb_build_object('payload', jsonb_set(ref_fil, '{result,filamentGrams}', '-1'::jsonb), 'message', 'Invalid quote financial result')
     )) loop
       select coalesce(jsonb_agg(to_jsonb(q) order by q.number), '[]'::jsonb) into before_rows from public.calc3d_quotes q;
       select coalesce(jsonb_agg(to_jsonb(c) order by c.owner_id), '[]'::jsonb) into before_counter from public.calc3d_quote_counters c;
@@ -123,6 +149,29 @@ begin
              (result->>'clientTotal')::numeric <> 132 or (result->>'totalCost')::numeric <> 66
         from public.calc3d_save_quote(jsonb_set(ref_ship, '{input,shippingPayer}', '"reference"'::jsonb))) then
     raise exception 'reference-only shipping reached a total'; end if;
+  -- The same pre-filament payload keeps its total and gains the derived weight of its single spool.
+  if (select (result->>'totalCost')::numeric <> 11 or coalesce((result->>'filamentGrams')::numeric, -1) <> 10 or
+             (result->'breakdown'->>'material')::numeric <> 10 or (result->>'basePrice')::numeric <> 22
+        from public.calc3d_save_quote(ref_no_wm)) then
+    raise exception 'reference quote without a filament list changed'; end if;
+  -- The list is summed server-side, each entry at its own price per gram; the allowance follows the whole material.
+  if (select (result->'breakdown'->>'material')::numeric <> 20 or (result->>'filamentGrams')::numeric <> 15 or
+             (result->'breakdown'->>'allowance')::numeric <> 2 or (result->>'totalCost')::numeric <> 77 or
+             (result->>'basePrice')::numeric <> 154 or (result->>'finalPrice')::numeric <> 154 or
+             (result->>'commercialProfit')::numeric <> 77 or (result->>'clientTotal')::numeric <> 3154
+        from public.calc3d_save_quote(ref_fil)) then
+    raise exception 'server-side filament sum not derived'; end if;
+  -- Four filaments is the ceiling the server itself enforces, and it is accepted.
+  if (select (result->'breakdown'->>'material')::numeric <> 23 or (result->>'filamentGrams')::numeric <> 18
+        from public.calc3d_save_quote(jsonb_set(ref_fil, '{input,filaments}',
+          '[{"purchasePrice":100,"netWeightGrams":100,"grams":10},{"purchasePrice":200,"netWeightGrams":100,"grams":5},{"purchasePrice":100,"netWeightGrams":100,"grams":2},{"purchasePrice":100,"netWeightGrams":100,"grams":1}]'::jsonb))) then
+    raise exception 'four filaments rejected'; end if;
+  -- Legacy gains no filament input: the key is ignored and no weight is reported.
+  if (select (result->>'finalPrice')::numeric <> 20 or result ? 'filamentGrams' or
+             (result->'breakdown'->>'material')::numeric <> 10
+        from public.calc3d_save_quote(jsonb_set(base, '{input}', base->'input' ||
+          '{"filaments":[{"purchasePrice":1,"netWeightGrams":1,"grams":9999}]}'::jsonb))) then
+    raise exception 'legacy quote gained a filament list'; end if;
   -- Legacy gains no shipping input: the keys are ignored exactly as before the migration.
   if (select (result->>'finalPrice')::numeric <> 20 or result ? 'shippingAmount' or result ? 'clientTotal' or
              result->'breakdown' ? 'packaging'

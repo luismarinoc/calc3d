@@ -30,6 +30,29 @@ function adjustment(selected, name, base) {
   return money(selected.type === 'amount' ? quantity : base * quantity / 100);
 }
 
+// Optional multi-filament list. It carries EVERY filament, so its first entry repeats `spool` and
+// `grams`: the duplication is only safe while the two can never disagree, hence the equality check.
+const FILAMENT_LIMIT = 4;
+function filamentList(value, purchasePrice, weight, grams) {
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || value.length < 1 || value.length > FILAMENT_LIMIT) {
+    throw new TypeError(`filaments debe ser una lista de 1 a ${FILAMENT_LIMIT} filamentos.`);
+  }
+  const entries = value.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new TypeError(`filaments[${index}] debe ser un objeto.`);
+    return {
+      purchasePrice: nonnegative(entry.purchasePrice, `filaments[${index}].purchasePrice`),
+      netWeightGrams: positive(entry.netWeightGrams, `filaments[${index}].netWeightGrams`),
+      grams: nonnegative(entry.grams, `filaments[${index}].grams`),
+    };
+  });
+  const [first] = entries;
+  if (first.purchasePrice !== purchasePrice || first.netWeightGrams !== weight || first.grams !== grams) {
+    throw new TypeError('filaments[0] debe coincidir con spool.purchasePrice, spool.netWeightGrams y grams.');
+  }
+  return entries;
+}
+
 /** Retain raw component precision through allowance and multiplier; round only monetary outputs to cents. */
 export function calculateReferenceQuote(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('La cotización debe ser un objeto.');
@@ -61,7 +84,11 @@ export function calculateReferenceQuote(input) {
   const workmanshipMinutes = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']
     .reduce((sum, name) => sum + nonnegative(input[name], name, 0), 0);
   const workmanship = workmanshipMinutes / 60 * nonnegative(input.workmanshipRatePerHour, 'workmanshipRatePerHour', 0);
-  const material = purchasePrice / weight * grams;
+  // An absent list keeps the single-spool path byte-identical, so records saved before it never change.
+  const filaments = filamentList(input.filaments, purchasePrice, weight, grams);
+  const material = filaments === null ? purchasePrice / weight * grams
+    : filaments.reduce((sum, entry) => sum + entry.purchasePrice / entry.netWeightGrams * entry.grams, 0);
+  const filamentGrams = money(filaments === null ? grams : filaments.reduce((sum, entry) => sum + entry.grams, 0));
   const electricity = watts / 1000 * duration * tariff;
   const wear = replacementCost / lifetime * duration;
   // The allowance covers the printed inputs only; human time is not an estimation error.
@@ -84,7 +111,7 @@ export function calculateReferenceQuote(input) {
       }
     }
     // Shipping is informative for work that is never sold: reported, never charged.
-    return { breakdown, totalCost, internalCost: input.purpose === 'internal' ? totalCost : 0,
+    return { breakdown, totalCost, filamentGrams, internalCost: input.purpose === 'internal' ? totalCost : 0,
       ...(input.purpose === 'gift' ? { giftCost: totalCost } : {}), basePrice: 0, discountAmount: 0,
       surchargeAmount: 0, finalPrice: 0, commercialProfit: 0, shippingAmount, shippingPaidByClient,
       clientTotal: 0 };
@@ -96,7 +123,7 @@ export function calculateReferenceQuote(input) {
   const finalPrice = money(basePrice - discountAmount + surchargeAmount);
   if (finalPrice < totalCost) throw new RangeError(`El precio final no puede ser menor al costo total (faltan ${money(totalCost - finalPrice)} CLP).`);
   // Shipping is added after the multiplier, so it is passed through exactly and earns nothing.
-  return { breakdown, totalCost, internalCost: 0, basePrice, discountAmount, surchargeAmount,
+  return { breakdown, totalCost, filamentGrams, internalCost: 0, basePrice, discountAmount, surchargeAmount,
     finalPrice, commercialProfit: money(finalPrice - totalCost), shippingAmount, shippingPaidByClient,
     clientTotal: money(finalPrice + (shippingPaidByClient ? shippingAmount : 0)) };
 }

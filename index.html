@@ -58,6 +58,25 @@
               </div>
               <label class="wide" for="grams">Gramos consumidos · g<input id="grams" name="grams" type="number" inputmode="decimal" min="0" step="any" required value="74" aria-describedby="grams-note"></label>
               <small class="grams-help wide" id="grams-note">Incluye soportes, purga y desperdicio estimado.</small>
+              <!-- A job may use up to four filaments. Row 1 is the pair above; rows 2 to 4 are the
+                   indexed fields the server accepts, each picking its bobina from the same
+                   catálogo, so no price or weight is ever typed by hand. -->
+              <div class="fields filament-row wide" id="filament-row-2" hidden>
+                <label for="filamentSpoolId2">Bobina del filamento 2<select id="filamentSpoolId2" name="filamentSpoolId2" aria-describedby="grams-note"></select></label>
+                <label for="filamentGrams2">Gramos del filamento 2 · g<input id="filamentGrams2" name="filamentGrams2" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="grams-note"></label>
+                <button class="secondary-action wide" type="button" data-remove-filament="2">Quitar filamento 2</button>
+              </div>
+              <div class="fields filament-row wide" id="filament-row-3" hidden>
+                <label for="filamentSpoolId3">Bobina del filamento 3<select id="filamentSpoolId3" name="filamentSpoolId3" aria-describedby="grams-note"></select></label>
+                <label for="filamentGrams3">Gramos del filamento 3 · g<input id="filamentGrams3" name="filamentGrams3" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="grams-note"></label>
+                <button class="secondary-action wide" type="button" data-remove-filament="3">Quitar filamento 3</button>
+              </div>
+              <div class="fields filament-row wide" id="filament-row-4" hidden>
+                <label for="filamentSpoolId4">Bobina del filamento 4<select id="filamentSpoolId4" name="filamentSpoolId4" aria-describedby="grams-note"></select></label>
+                <label for="filamentGrams4">Gramos del filamento 4 · g<input id="filamentGrams4" name="filamentGrams4" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="grams-note"></label>
+                <button class="secondary-action wide" type="button" data-remove-filament="4">Quitar filamento 4</button>
+              </div>
+              <button id="add-filament" class="secondary-action wide" type="button">+ Agregar filamento</button>
               <p class="hint wide" id="spool-info" aria-live="polite"></p>
               <p class="error wide" id="purchase-catalog-error" role="status" hidden>Las compras de prueba no se pueden leer; no se modificaron sus datos. <a href="./purchases.html">Revisar compras</a></p>
             </div>
