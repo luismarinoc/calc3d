@@ -1,0 +1,27 @@
+{
+  "title": "Rediseño de la calculadora",
+  "brief": "Rediseñar la calculadora tomando de aprende3d.com la estructura (subtotal por bloque, panel de precio con cliente/ganancia, distribución de costos) sin su paleta. Agrega mano de obra desglosada, envío y empaque con quién lo paga, multi-filamento, PDF y distribución de costos. CLP, sin IVA por ahora.",
+  "artboards": [
+    {
+      "file": "01-costo-a-la-vista.html",
+      "title": "Costo a la vista",
+      "tradeoff": "Cada bloque es una tarjeta con su subtotal visible: muy didáctico y cercano a la referencia. La página se alarga y exige scroll para ajustar un valor lejano.",
+      "width": 1440,
+      "height": 1500
+    },
+    {
+      "file": "02-flujo-por-pasos.html",
+      "title": "Flujo por pasos",
+      "tradeoff": "Un paso a la vez con barra de decisión fija: nadie se pierde ni olvida un costo. Peor para quien cotiza a diario y quiere corregir un número suelto.",
+      "width": 1000,
+      "height": 1500
+    },
+    {
+      "file": "03-mesa-de-trabajo.html",
+      "title": "Mesa de trabajo",
+      "tradeoff": "Densa, sin tarjetas anidadas y fiel al sistema actual: todo visible de una vez para uso experto. Menos didáctica y más intimidante la primera vez.",
+      "width": 1440,
+      "height": 1400
+    }
+  ]
+}

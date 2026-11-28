@@ -49,11 +49,17 @@ export function calculateReferenceQuote(input) {
   const maintenance = nonnegative(input.maintenancePerHour, 'maintenancePerHour', 0) * duration;
   const labor = nonnegative(input.laborMinutes, 'laborMinutes', 0) / 60 * nonnegative(input.laborRatePerHour, 'laborRatePerHour', 0);
   const extras = nonnegative(input.extraProductionCost, 'extraProductionCost', 0);
+  // Workmanship is the current, itemised human cost. It is deliberately separate from the
+  // retired `labor` and `maintenance` keys, which only carry the meaning of older records.
+  const workmanshipMinutes = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']
+    .reduce((sum, name) => sum + nonnegative(input[name], name, 0), 0);
+  const workmanship = workmanshipMinutes / 60 * nonnegative(input.workmanshipRatePerHour, 'workmanshipRatePerHour', 0);
   const material = purchasePrice / weight * grams;
   const electricity = watts / 1000 * duration * tariff;
   const wear = replacementCost / lifetime * duration;
+  // The allowance covers the printed inputs only; human time is not an estimation error.
   const allowance = (material + electricity + wear) * errorPercent / 100;
-  const raw = { material, electricity, wear, allowance, maintenance, labor, extras };
+  const raw = { material, electricity, wear, allowance, workmanship, maintenance, labor, extras };
   const total = Object.values(raw).reduce((sum, part) => sum + part, 0);
   const breakdown = Object.fromEntries(Object.entries(raw).map(([name, amount]) => [name, money(amount)]));
   const totalCost = money(total);

@@ -17,7 +17,12 @@ const fields = {
   laborMinutes: ['Tiempo de trabajo', 0], laborRatePerHour: ['Tarifa de trabajo', 0],
   extraProductionCost: ['Otros costos de producción', 0], markupPercent: ['Ganancia sobre costo', 0],
   discountValue: ['Descuento', 0], surchargeValue: ['Recargo', 0],
+  postProcessingMinutes: ['Post-procesado', 0], packagingMinutes: ['Empaque', 0],
+  customerSupportMinutes: ['Atención al cliente', 0], workmanshipRatePerHour: ['Tarifa por hora', 0],
 };
+
+// Current itemised human time. The legacy integer calculator never knew these.
+const workmanshipFields = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes', 'workmanshipRatePerHour'];
 
 // Optional catalog accepts validated purchased spools alongside demos; omitted calls retain legacy behavior.
 export function evaluate(form, catalog = demoSpools) {
@@ -84,6 +89,7 @@ export function evaluate(form, catalog = demoSpools) {
     ...(reference ? {
       replacementCost: numbers.replacementCost, replacementLifetimeHours: numbers.replacementLifetimeHours,
       errorPercent: numbers.errorPercent, ...(form.purpose === 'sale' ? { multiplier: numbers.multiplier } : {}),
+      ...Object.fromEntries(workmanshipFields.map((key) => [key, numbers[key]])),
     } : { markupPercent: form.purpose === 'sale' ? numbers.markupPercent : 0 }),
   };
   if (form.purpose === 'sale') {

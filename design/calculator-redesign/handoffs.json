@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "03-mesa-de-trabajo.html",
+  "handoffs": {
+    "03-mesa-de-trabajo.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-28T14:39:11.440Z",
+      "startedAt": "2026-11-28T14:39:26.270Z",
+      "implementedAt": null,
+      "note": "Explorando el código actual antes de tocar nada. El artboard incluye cambios de dominio (multi-filamento, mano de obra, envío), no solo layout."
+    }
+  }
+}

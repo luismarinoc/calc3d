@@ -133,7 +133,8 @@ function setSpool() {
 function values() {
   const data = Object.fromEntries([...new FormData(form).entries()]);
   if (data.calculationMode !== 'reference') {
-    for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier']) delete data[name];
+    for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier',
+      ...workmanshipInputs]) delete data[name];
   }
   const spool = selectedSpool(catalog, data.spoolId, pinnedSpool);
   if (spool) {
@@ -156,6 +157,46 @@ function row(parent, label, amount, presentation = '') {
   value.textContent = currency.format(amount);
   line.append(name, value);
   parent.append(line);
+}
+// Current costs the legacy calculator never had. A legacy copy must neither show them
+// nor inherit them from the draft it replaces.
+const workmanshipInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes', 'workmanshipRatePerHour'];
+function clearWorkmanship() {
+  for (const name of workmanshipInputs) {
+    const field = form.elements.namedItem(name);
+    if (field) field.value = '';
+  }
+}
+
+/** The workbench shows each block's weight next to its name while editing. */
+function sectionAmount(id, amount, caption = '') {
+  const target = document.querySelector(id);
+  if (!target) return;
+  target.replaceChildren();
+  if (amount === null) return;
+  target.append(currency.format(amount));
+  if (caption) {
+    const note = document.createElement('small');
+    note.textContent = caption;
+    target.append(note);
+  }
+}
+function showSectionAmounts(result) {
+  if (!result) {
+    sectionAmount('#amount-material', null);
+    sectionAmount('#amount-production', null);
+    sectionAmount('#amount-workmanship', null);
+    return;
+  }
+  const grams = Number(form.elements.namedItem('grams').value);
+  sectionAmount('#amount-material', result.breakdown.material, Number.isFinite(grams) ? `${grams} g` : '');
+  const production = result.breakdown.electricity + result.breakdown.wear + result.breakdown.allowance + result.breakdown.extras;
+  const hours = Number(form.elements.namedItem('hours').value) || 0;
+  const minutes = Number(form.elements.namedItem('minutes').value) || 0;
+  sectionAmount('#amount-production', production, `${hours} h ${minutes} min`);
+  const worked = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']
+    .reduce((sum, name) => sum + (Number(form.elements.namedItem(name)?.value) || 0), 0);
+  sectionAmount('#amount-workmanship', result.breakdown.workmanship ?? 0, `${worked} min`);
 }
 function canSaveSpool() {
   return catalog.some(item => item.id === spoolSelect.value) ||
@@ -182,10 +223,12 @@ function render() {
     placeholder.className = 'empty';
     placeholder.textContent = 'Corrige los datos para ver un cálculo actualizado.';
     content.append(placeholder);
+    showSectionAmounts(null);
     return;
   }
   const result = current.result;
-  const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', extras: 'Otros costos' };
+  showSectionAmounts(result);
+  const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', extras: 'Otros costos' };
   const historicalCosts = result.breakdown.maintenance + result.breakdown.labor;
   for (const [key, value] of Object.entries(result.breakdown)) {
     if (key === 'maintenance') {
@@ -242,6 +285,8 @@ function renderHistory() {
       const saved = await repositories.quotes.get(record.id);
       if (!saved || !accessible) return;
       setClient(saved.client);
+      // A record saved before workmanship existed must not inherit the draft's values.
+      clearWorkmanship();
       for (const [name, value] of Object.entries(saved.form || {})) {
         const field = form.elements.namedItem(name);
         if (field && name !== 'printerProfile') field.value = value;
@@ -279,6 +324,8 @@ function toggleMode() {
   document.querySelector('#custom-multiplier').hidden = !reference || form.elements.namedItem('multiplierPreset').value !== 'custom';
   document.querySelector('#legacy-depreciation').hidden = reference;
   document.querySelector('#legacy-markup').hidden = reference;
+  // Never offer an input whose value the legacy calculation would silently discard.
+  document.querySelector('#workmanship-section').hidden = !reference;
   render();
 }
 function togglePurpose(reset = true) {
@@ -382,7 +429,7 @@ function clearAccount() {
   accessible = false; repositories = null; printerState = null; historyRecords = []; historyError = ''; settings.error = null;
   catalog = []; pinnedSpool = null; spoolSelect.replaceChildren(); spoolPicker.render([], true); printerSelect.replaceChildren(); pinnedPrinter = null;
   historicalCopy = false; document.querySelector('#printer-name-current').textContent = '';
-  setClient(); form.reset(); document.querySelector('#result-content').replaceChildren();
+  setClient(); form.reset(); document.querySelector('#result-content').replaceChildren(); showSectionAmounts(null);
   catalogError.hidden = true; catalogError.firstChild.textContent = '';
   document.querySelector('#history-list').replaceChildren();
   document.querySelector('#feedback').textContent = '';

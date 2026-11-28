@@ -3,6 +3,13 @@ set role authenticated;
 set request.jwt.claim.sub = 'ab174a71-71c7-4cd7-8a4f-60ebd5f99fd6';
 do $$
 declare base jsonb := '{"title":"Pieza","spoolId":"s1","client":{"name":"","phone":"","email":""},"form":{"purpose":"sale"},"input":{"purpose":"sale","spool":{"purchasePrice":100,"netWeightGrams":100},"grams":10,"hours":0,"minutes":0,"watts":0,"electricityPricePerKwh":0,"markupPercent":100},"result":{"breakdown":{"material":10,"electricity":0,"depreciation":0,"maintenance":0,"labor":0,"extras":0},"totalCost":10,"internalCost":0,"basePrice":20,"discountAmount":0,"surchargeAmount":0,"finalPrice":20,"commercialProfit":10}}';
+-- Reference payload as clients predating the workmanship migration sent it: no workmanship keys at all.
+declare ref_no_wm jsonb := '{"title":"Pieza","spoolId":"s1","client":{"name":"","phone":"","email":""},"form":{"purpose":"sale","calculationMode":"reference"},"input":{"purpose":"sale","spool":{"purchasePrice":100,"netWeightGrams":100},"grams":10,"hours":0,"minutes":0,"watts":0,"electricityPricePerKwh":0,"replacementCost":0,"replacementLifetimeHours":1,"errorPercent":10,"multiplier":2},"result":{"breakdown":{"material":10,"electricity":0,"wear":0,"allowance":1,"maintenance":0,"labor":0,"extras":0},"totalCost":11,"internalCost":0,"basePrice":22,"discountAmount":0,"surchargeAmount":0,"finalPrice":22,"commercialProfit":11}}';
+declare ref_base jsonb := ref_no_wm || jsonb_build_object(
+  'input', ref_no_wm->'input' || '{"postProcessingMinutes":30,"packagingMinutes":0,"customerSupportMinutes":0,"workmanshipRatePerHour":100}'::jsonb,
+  'result', ref_no_wm->'result' || jsonb_build_object(
+    'breakdown', ref_no_wm->'result'->'breakdown' || '{"workmanship":50}'::jsonb,
+    'totalCost', 61, 'basePrice', 122, 'finalPrice', 122, 'commercialProfit', 61));
 declare before_rows jsonb; before_counter jsonb; state text; message text; candidate jsonb;
 begin
   for candidate in select value from jsonb_array_elements(jsonb_build_array(
@@ -41,7 +48,11 @@ begin
       jsonb_build_object('payload', jsonb_set(base, '{input,surcharge}', '{"type":"bad","value":0}'::jsonb), 'message', 'Invalid quote adjustment'),
       jsonb_build_object('payload', jsonb_set(base, '{result}', '{}'::jsonb), 'message', 'Invalid quote breakdown'),
       jsonb_build_object('payload', jsonb_set(base, '{result,breakdown}', '{}'::jsonb), 'message', 'Invalid quote breakdown'),
-      jsonb_build_object('payload', jsonb_set(base, '{result,finalPrice}', '"bad"'::jsonb), 'message', 'Invalid quote financial result')
+      jsonb_build_object('payload', jsonb_set(base, '{result,finalPrice}', '"bad"'::jsonb), 'message', 'Invalid quote financial result'),
+      jsonb_build_object('payload', jsonb_set(ref_base, '{input,workmanshipRatePerHour}', '-1'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_base, '{input,postProcessingMinutes}', '"30"'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_base, '{input,packagingMinutes}', 'null'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_base, '{result,breakdown,workmanship}', '"50"'::jsonb), 'message', 'Invalid quote breakdown')
     )) loop
       select coalesce(jsonb_agg(to_jsonb(q) order by q.number), '[]'::jsonb) into before_rows from public.calc3d_quotes q;
       select coalesce(jsonb_agg(to_jsonb(c) order by c.owner_id), '[]'::jsonb) into before_counter from public.calc3d_quote_counters c;
@@ -66,6 +77,16 @@ begin
   -- Explicit zero adjustments are accepted and do not change a valid calculation.
   if (select result->>'finalPrice' from public.calc3d_save_quote(base)) <> '20' then
     raise exception 'existing valid quote changed'; end if;
+  -- A reference payload carrying no workmanship keys still validates and keeps its original total.
+  if (select coalesce((result->'breakdown'->>'workmanship')::numeric, -1) <> 0 or (result->>'totalCost')::numeric <> 11 or
+             (result->'breakdown'->>'allowance')::numeric <> 1 or (result->>'basePrice')::numeric <> 22
+        from public.calc3d_save_quote(ref_no_wm)) then
+    raise exception 'reference quote without workmanship inputs changed'; end if;
+  -- Workmanship is derived server-side and stays outside the allowance base.
+  if (select coalesce((result->'breakdown'->>'workmanship')::numeric, -1) <> 50 or (result->>'totalCost')::numeric <> 61 or
+             (result->'breakdown'->>'allowance')::numeric <> 1 or (result->>'basePrice')::numeric <> 122
+        from public.calc3d_save_quote(ref_base)) then
+    raise exception 'server-side workmanship not derived'; end if;
 end $$;
 set role anon;
 do $$ begin

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calc3D · Mesa de trabajo</title>
+<style>
+:root{
+  --bg:#202321; --panel:#292d2a; --line:#454a45; --text:#f2f0e8; --muted:#b9beb8;
+  --accent:#dcb98c; --error:#ffd2c8; --control:#303531; --control-border:#666e65;
+  --notice:#30342f; --accent-text:#242824;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--text);
+  font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+a{color:var(--accent)}
+.topbar{display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:12px 24px; border-bottom:1px solid var(--line); font-size:13px}
+.topbar a{text-decoration:none}
+.topbar a:hover{text-decoration:underline}
+.brand{font-weight:700; font-size:16px; color:var(--text); margin-right:8px}
+.brand span{color:var(--accent)}
+.topbar .where{margin-left:auto; color:var(--muted)}
+.shell{max-width:1440px; margin:0 auto; padding:20px 24px 48px}
+.intro{display:flex; align-items:baseline; gap:16px; flex-wrap:wrap}
+.intro h1{font-size:21px; line-height:1.25; font-weight:700; margin:0}
+.intro p{margin:0; color:var(--muted); font-size:13px}
+.tabs{display:flex; gap:4px; margin:14px 0 0; border-bottom:1px solid var(--line)}
+.tabs button{background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); font:inherit; font-size:13px; padding:10px 14px; min-height:44px; cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--text); border-bottom-color:var(--accent); font-weight:650}
+:focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:4px}
+
+.workspace{display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:28px; align-items:start; margin-top:18px}
+
+/* No cards. Sections are separated by plain rules with a sticky label column. */
+form section{display:grid; grid-template-columns:148px minmax(0,1fr); gap:20px; padding:18px 0; border-top:1px solid var(--line)}
+form section:first-of-type{border-top:0; padding-top:0}
+.label-col{position:sticky; top:16px; align-self:start}
+.label-col .eyebrow{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); display:block}
+.label-col h2{font-size:14px; font-weight:650; margin:3px 0 0; line-height:1.3}
+.label-col .amount{display:block; margin-top:8px; font-size:16px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums}
+.label-col .sub{display:block; font-size:11px; color:var(--muted); margin-top:2px}
+
+.fields{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 12px}
+.fields .w2{grid-column:span 2}
+.fields .w3{grid-column:1/-1}
+label{display:block; font-size:12px; color:var(--muted)}
+label .lab{display:block; margin-bottom:4px}
+input,select{
+  width:100%; min-height:44px; background:var(--control); color:var(--text);
+  border:1px solid var(--control-border); border-radius:6px; padding:0 10px; font:inherit; font-size:13px;
+}
+input[type=number]{font-variant-numeric:tabular-nums}
+.hint{font-size:12px; color:var(--muted); margin:8px 0 0}
+.lines{margin-top:12px}
+.line{display:grid; grid-template-columns:minmax(0,1fr) 96px 96px 32px; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px}
+.line:first-child{border-top:1px solid var(--line)}
+.line .sub{text-align:right; font-variant-numeric:tabular-nums}
+.line .muted{color:var(--muted); font-size:12px}
+.line input{min-height:36px}
+.line .drop{background:none; border:1px solid transparent; color:var(--muted); border-radius:4px; min-height:32px; min-width:32px; cursor:pointer; font:inherit}
+.line .drop:hover{border-color:var(--control-border); color:var(--text)}
+.ghost{background:none; border:1px dashed var(--control-border); color:var(--text); border-radius:6px; min-height:40px; padding:0 12px; font:inherit; font-size:13px; cursor:pointer; margin-top:10px}
+.ghost:hover{border-color:var(--accent); color:var(--accent)}
+.actions{display:flex; gap:10px; flex-wrap:wrap; padding-top:18px; border-top:1px solid var(--line)}
+.btn{min-height:44px; border-radius:6px; font:inherit; font-size:13px; padding:0 18px; cursor:pointer}
+.primary{background:var(--accent); color:var(--accent-text); border:0; font-weight:650}
+.secondary{background:none; color:var(--text); border:1px solid var(--control-border)}
+.secondary:hover{border-color:var(--accent); color:var(--accent)}
+
+/* Panel: each row carries its own proportion, no separate chart. */
+.result{position:sticky; top:16px; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:16px}
+.result .eyebrow{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+.result h2{font-size:16px; font-weight:650; margin:2px 0 14px}
+.cost{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; padding:7px 0; font-size:13px; align-items:baseline}
+.cost .k{color:var(--muted)}
+.cost .v{font-weight:650; font-variant-numeric:tabular-nums}
+.cost .track{grid-column:1/-1; height:4px; border-radius:2px; background:var(--control); overflow:hidden}
+.cost .track i{display:block; height:100%; background:var(--accent)}
+.cost .pct{grid-column:1/-1; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums}
+.cost.ref .k,.cost.ref .v{font-style:italic}
+.total{display:flex; justify-content:space-between; gap:12px; border-top:1px solid var(--line); margin-top:10px; padding-top:12px; font-size:14px; font-weight:700}
+.total .v{font-variant-numeric:tabular-nums}
+.sale{background:var(--bg); border:1px solid var(--accent); border-radius:6px; padding:12px; margin-top:14px}
+.sale .k{font-size:12px; color:var(--muted); display:block}
+.sale .v{font-size:22px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; display:block; margin-top:2px}
+.sale .n{font-size:11px; color:var(--muted); display:block; margin-top:4px}
+.profit{display:flex; justify-content:space-between; gap:12px; padding:10px 0 0; font-size:13px}
+.profit .k{color:var(--muted)}
+.profit .v{font-weight:650; font-variant-numeric:tabular-nums}
+.note{font-size:12px; color:var(--muted); margin:12px 0 0; border-top:1px solid var(--line); padding-top:10px}
+@media (max-width:1050px){
+  .workspace{grid-template-columns:minmax(0,1fr)}
+  .result{position:static}
+  form section{grid-template-columns:minmax(0,1fr); gap:12px}
+  .label-col{position:static; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap}
+  .label-col .amount{margin:0 0 0 auto}
+}
+@media (max-width:750px){ .fields{grid-template-columns:minmax(0,1fr)} .fields .w2{grid-column:auto} }
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#inicio">calc<span>3D</span></a>
+  <a href="#">Compras e inventario de prueba</a>
+  <a href="#">Consultar bobinas</a>
+  <a href="#">Configuración · Bobinas e impresoras</a>
+  <span class="where">Estudio de costos · Chile</span>
+</header>
+
+<main id="inicio" class="shell">
+  <div class="intro">
+    <h1>Calculadora de impresión 3D</h1>
+    <p>Estimación en vivo. Solo Guardar registra una copia.</p>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Vistas de la calculadora">
+    <button type="button" role="tab" aria-selected="true">Calculadora</button>
+    <button type="button" role="tab" aria-selected="false">Historial</button>
+  </div>
+
+  <div class="workspace">
+    <form novalidate>
+
+      <section aria-labelledby="h-trabajo">
+        <div class="label-col"><span class="eyebrow">01</span><h2 id="h-trabajo">Trabajo</h2></div>
+        <div>
+          <div class="fields">
+            <label class="w2"><span class="lab">Nombre del trabajo</span><input type="text" value="Soporte de escritorio · ejemplo"></label>
+            <label><span class="lab">Propósito</span><select><option>Venta</option><option>Uso interno / personal</option><option>Regalo</option></select></label>
+            <label><span class="lab">Cliente o empresa</span><input type="text" value="Ferretería Lo Prado"></label>
+            <label><span class="lab">Teléfono</span><input type="tel" placeholder="+56 9 1234 5678"></label>
+            <label><span class="lab">Correo</span><input type="email" placeholder="nombre@ejemplo.cl"></label>
+          </div>
+          <p class="hint">Opcionales vacíos = cero. Regalo no es venta; cobro familiar sin definir.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-material">
+        <div class="label-col">
+          <span class="eyebrow">02</span><h2 id="h-material">Material</h2>
+          <span class="amount">$1.109</span><span class="sub">74 g · 2 colores</span>
+        </div>
+        <div>
+          <div class="lines" role="group" aria-label="Filamentos de este trabajo">
+            <div class="line">
+              <select aria-label="Bobina del primer filamento"><option>Todotoner PLA · Negro · $14.990/kg</option></select>
+              <input type="number" value="54" aria-label="Gramos del primer filamento">
+              <span class="sub">$809</span>
+              <button class="drop" type="button" aria-label="Quitar Todotoner PLA Negro">×</button>
+            </div>
+            <div class="line">
+              <select aria-label="Bobina del segundo filamento"><option>Todotoner PLA · Rojo · $14.990/kg</option></select>
+              <input type="number" value="20" aria-label="Gramos del segundo filamento">
+              <span class="sub">$300</span>
+              <button class="drop" type="button" aria-label="Quitar Todotoner PLA Rojo">×</button>
+            </div>
+          </div>
+          <button class="ghost" type="button">+ Agregar filamento</button>
+          <p class="hint">Gramos incluyen soportes, purga y desperdicio estimado.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-produccion">
+        <div class="label-col">
+          <span class="eyebrow">03</span><h2 id="h-produccion">Producción</h2>
+          <span class="amount">$400</span><span class="sub">3 h 25 min</span>
+        </div>
+        <div>
+          <div class="fields">
+            <label><span class="lab">Horas</span><input type="number" value="3"></label>
+            <label><span class="lab">Minutos · 0–59</span><input type="number" value="25"></label>
+            <label><span class="lab">Imprevistos · %</span><input type="number" value="5"></label>
+            <label class="w2"><span class="lab">Impresora instalada</span><select><option>Bambu Lab A1 · 210 W · $220.000 / 4.320 h</option></select></label>
+            <label><span class="lab">Otros costos · CLP</span><input type="number" placeholder="0"></label>
+          </div>
+          <p class="hint">Electricidad $154 · desgaste $174 · imprevistos $72. El % se aplica sobre material, electricidad y desgaste.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-obra">
+        <div class="label-col">
+          <span class="eyebrow">04</span><h2 id="h-obra">Mano de obra</h2>
+          <span class="amount">$1.700</span><span class="sub">17 min</span>
+        </div>
+        <div>
+          <div class="fields">
+            <label><span class="lab">Tarifa por hora · CLP</span><input type="number" value="6000"></label>
+            <label><span class="lab">Unidad del tiempo</span><select><option>Minutos</option><option>Horas</option></select></label>
+          </div>
+          <div class="lines" role="group" aria-label="Tiempo por tarea">
+            <div class="line"><span>Post-procesado <span class="muted">· soportes, lijado</span></span><input type="number" value="10" aria-label="Minutos de post-procesado"><span class="sub">$1.000</span><span></span></div>
+            <div class="line"><span>Empaque</span><input type="number" value="5" aria-label="Minutos de empaque"><span class="sub">$500</span><span></span></div>
+            <div class="line"><span>Atención al cliente</span><input type="number" value="2" aria-label="Minutos de atención al cliente"><span class="sub">$200</span><span></span></div>
+          </div>
+          <button class="ghost" type="button">+ Agregar otra persona</button>
+          <p class="hint">Si no cobrás tu tiempo, dejá la tarifa en 0 y la mano de obra queda en cero.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-envio">
+        <div class="label-col">
+          <span class="eyebrow">05</span><h2 id="h-envio">Envío y empaque</h2>
+          <span class="amount">$800</span><span class="sub">envío aparte</span>
+        </div>
+        <div>
+          <div class="fields">
+            <label><span class="lab">Caja y empaque · CLP</span><input type="number" value="800"></label>
+            <label><span class="lab">Costo de envío · CLP</span><input type="number" value="4500"></label>
+            <label><span class="lab">¿Quién paga el envío?</span>
+              <select>
+                <option>Solo referencia</option>
+                <option>Lo paga el cliente</option>
+                <option>Lo absorbo yo</option>
+              </select></label>
+          </div>
+          <p class="hint">El empaque siempre es costo tuyo. Con «Solo referencia», los $4.500 no entran en el total.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-precio">
+        <div class="label-col"><span class="eyebrow">06</span><h2 id="h-precio">Precio de venta</h2></div>
+        <div>
+          <div class="fields">
+            <label><span class="lab">Multiplicador</span><select><option>×2</option><option selected>×2.5</option><option>×3</option><option>×3.5</option><option>×4</option><option>×5</option><option>Personalizado</option></select></label>
+            <label><span class="lab">Descuento · tipo</span><select><option>Porcentaje (%)</option><option>Monto (CLP)</option></select></label>
+            <label><span class="lab">Descuento · valor</span><input type="number" placeholder="0"></label>
+            <label><span class="lab">Recargo · tipo</span><select><option>Porcentaje (%)</option><option>Monto (CLP)</option></select></label>
+            <label><span class="lab">Recargo · valor</span><input type="number" placeholder="0"></label>
+          </div>
+          <p class="hint">Multiplicador del costo, no margen. Descuento y recargo se calculan sobre el precio base.</p>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button class="btn primary" type="submit">Guardar cálculo de prueba</button>
+        <button class="btn secondary" type="button">Descargar cotización PDF</button>
+      </div>
+    </form>
+
+    <aside class="result" aria-labelledby="h-resumen">
+      <span class="eyebrow">Estimación en vivo</span>
+      <h2 id="h-resumen">Resumen del cálculo</h2>
+
+      <div class="cost"><span class="k">Mano de obra</span><span class="v">$1.700</span>
+        <span class="track"><i style="width:42.4%"></i></span><span class="pct">42% del costo</span></div>
+      <div class="cost"><span class="k">Material</span><span class="v">$1.109</span>
+        <span class="track"><i style="width:27.7%"></i></span><span class="pct">28% del costo</span></div>
+      <div class="cost"><span class="k">Empaque</span><span class="v">$800</span>
+        <span class="track"><i style="width:20%"></i></span><span class="pct">20% del costo</span></div>
+      <div class="cost"><span class="k">Desgaste</span><span class="v">$174</span>
+        <span class="track"><i style="width:4.3%"></i></span><span class="pct">4% del costo</span></div>
+      <div class="cost"><span class="k">Electricidad</span><span class="v">$154</span>
+        <span class="track"><i style="width:3.8%"></i></span><span class="pct">4% del costo</span></div>
+      <div class="cost"><span class="k">Imprevistos</span><span class="v">$72</span>
+        <span class="track"><i style="width:1.8%"></i></span><span class="pct">2% del costo</span></div>
+      <div class="cost ref"><span class="k">Envío (solo referencia)</span><span class="v">$4.500</span>
+        <span class="pct">No entra en el total</span></div>
+
+      <div class="total"><span>Costo total</span><span class="v">$4.009</span></div>
+
+      <div class="sale">
+        <span class="k">Paga el cliente · ×2.5</span>
+        <span class="v">$10.023</span>
+        <span class="n">Sin IVA · envío aparte</span>
+      </div>
+      <div class="profit"><span class="k">Ganancia estimada</span><span class="v">$6.014</span></div>
+
+      <p class="note">Valores estimados en CLP. No incluye IVA ni representa venta realizada o consumo real.</p>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

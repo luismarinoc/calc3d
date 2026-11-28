@@ -5,34 +5,66 @@ import { setPrinterCosts } from './printer-fixtures.mjs';
 const primary = ['title', 'purpose', 'spoolId', 'grams', 'hours', 'minutes', 'printerProfile', 'errorPercent', 'multiplierPreset', 'discountType', 'discountValue', 'surchargeType', 'surchargeValue', 'save'];
 const reference = { grams: '294', hours: '11', minutes: '0', errorPercent: '5' };
 
-async function bounds(page, ids, withinViewport) {
+// The workbench form is intentionally tall, so the page height is no longer
+// budgeted. The requirement it replaces is that the summary panel stays inside
+// the viewport at 1280x800 even with the form scrolled to the bottom.
+async function summaryStaysVisible(page) {
+  const size = page.viewportSize();
+  const summary = page.locator('aside.result');
+  for (const position of ['top', 'bottom']) {
+    const target = await page.evaluate((place) => {
+      const top = place === 'bottom' ? document.documentElement.scrollHeight : 0;
+      window.scrollTo({ top, behavior: 'instant' });
+      return Math.max(0, Math.min(top, document.documentElement.scrollHeight - innerHeight));
+    }, position);
+    await page.waitForFunction(expected => Math.abs(scrollY - expected) <= 1, target);
+    await expect(summary, `summary visible at ${position}`).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#result-content')).toBeVisible();
+    await expect(page.locator('#result-content')).toBeInViewport();
+    const box = await summary.boundingBox();
+    expect(box.x, `summary left at ${position}`).toBeGreaterThanOrEqual(0);
+    expect(box.y, `summary top at ${position}`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `summary right at ${position}`).toBeLessThanOrEqual(size.width);
+    expect(box.y + box.height, `summary bottom at ${position}`).toBeLessThanOrEqual(size.height);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForFunction(() => scrollY === 0);
+}
+
+async function bounds(page, ids, reachable) {
   const size = page.viewportSize();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
   for (const id of ids) {
     const locator = page.locator(id === 'spoolId' ? '.calculator-spool-picker .spool-picker-trigger' : `#${id}`);
     await expect(locator).toBeVisible();
+    // The form scrolls, so every control must be reachable and then land fully
+    // inside the viewport, never clipped by the sticky label or summary columns.
+    if (reachable) await locator.scrollIntoViewIfNeeded();
     const box = await locator.boundingBox();
     expect(box.width, `${id} width`).toBeGreaterThanOrEqual(44);
     expect(box.height, `${id} height`).toBeGreaterThanOrEqual(44);
-    if (withinViewport) {
+    if (reachable) {
       expect(box.x, `${id} left`).toBeGreaterThanOrEqual(0);
       expect(box.y, `${id} top`).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, `${id} right`).toBeLessThanOrEqual(size.width);
       expect(box.y + box.height, `${id} bottom`).toBeLessThanOrEqual(size.height);
+      await expect(locator, `${id} in viewport`).toBeInViewport({ ratio: 1 });
     }
+  }
+  if (reachable) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForFunction(() => scrollY === 0);
   }
 }
 
-test('desktop complete draft fits with reference results and no automatic persistence', async ({ page }, info) => {
+test('desktop complete draft keeps the summary visible with reference results and no automatic persistence', async ({ page }, info) => {
   await page.goto('/');
   if (info.project.name === 'chromium-desktop') {
     const dimensions = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, width: document.documentElement.scrollWidth }));
     console.log('desktop initial dimensions', dimensions);
-    expect(dimensions.height).toBeLessThanOrEqual(800);
     expect(dimensions.width).toBeLessThanOrEqual(1280);
     await bounds(page, primary, true);
-    const result = await page.locator('#result-content').boundingBox();
-    expect(result.y + result.height).toBeLessThanOrEqual(800);
+    await summaryStaysVisible(page);
     await page.screenshot({ path: info.outputPath('compact-desktop-1280x800.png') });
   } else {
     await bounds(page, primary, false);
@@ -89,18 +121,37 @@ test('tabs use keyboard navigation and save/open-copy never writes on navigation
   expect(await stored(page)).toBe(snapshot);
 });
 
-async function alignedGramsRow(page) {
-  const positions = await page.evaluate(() => Object.fromEntries(['grams', 'extraProductionCost', 'surchargeType', 'surchargeValue'].map(id => {
+const pairedRows = [['hours', 'minutes'], ['discountType', 'discountValue'], ['surchargeType', 'surchargeValue']];
+const singleRows = ['grams', 'extraProductionCost'];
+
+// Sections stack vertically, so controls no longer share a row across columns.
+// What the layout still owes is alignment inside each .row-pair and every
+// caption hugging its own control with the same gap window.
+async function alignedPairedRows(page) {
+  const positions = await page.evaluate(ids => Object.fromEntries(ids.map(id => {
     const control = document.getElementById(id);
     const label = document.querySelector(`label[for="${id}"]`);
     const caption = document.createRange();
     caption.selectNodeContents(label.firstChild);
-    return [id, { inputTop: control.getBoundingClientRect().top, captionBottom: caption.getBoundingClientRect().bottom }];
-  })));
-  console.log('grams row alignment', positions);
-  for (const id of ['extraProductionCost', 'surchargeType', 'surchargeValue']) {
-    expect(Math.abs(positions.grams.inputTop - positions[id].inputTop), `${id} input top vs grams`).toBeLessThanOrEqual(1);
-    expect(Math.abs(positions.grams.captionBottom - positions[id].captionBottom), `${id} caption baseline vs grams`).toBeLessThanOrEqual(1);
+    const box = control.getBoundingClientRect();
+    const pair = label.closest('.row-pair');
+    return [id, { inputTop: box.top, inputHeight: box.height, inputWidth: box.width, captionBottom: caption.getBoundingClientRect().bottom, pair: pair ? pair.className : null }];
+  })), [...pairedRows.flat(), ...singleRows]);
+  console.log('paired row alignment', positions);
+  for (const [first, second] of pairedRows) {
+    const a = positions[first];
+    const b = positions[second];
+    expect(a.pair, `${first} inside a row pair`).toBeTruthy();
+    expect(b.pair, `${first}/${second} share one row pair`).toBe(a.pair);
+    expect(Math.abs(a.inputTop - b.inputTop), `${second} input top vs ${first}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a.inputHeight - b.inputHeight), `${second} input height vs ${first}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a.inputWidth - b.inputWidth), `${second} input width vs ${first}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a.captionBottom - b.captionBottom), `${second} caption baseline vs ${first}`).toBeLessThanOrEqual(1);
+  }
+  for (const id of [...pairedRows.flat(), ...singleRows]) {
+    const gap = positions[id].inputTop - positions[id].captionBottom;
+    expect(gap, `${id} caption-to-control gap`).toBeGreaterThanOrEqual(4);
+    expect(gap, `${id} caption-to-control gap`).toBeLessThanOrEqual(8);
   }
 }
 
@@ -117,9 +168,11 @@ test('fields have breathing room and paired controls align', async ({ page }, in
   const extras = await page.locator('#extraProductionCost').boundingBox();
   expect(extras.height).toBeGreaterThanOrEqual(44);
   if (info.project.name === 'chromium-desktop') {
-    await alignedGramsRow(page);
+    await alignedPairedRows(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    expect(await page.locator('#quote-form').evaluate(element => parseFloat(getComputedStyle(element).columnGap))).toBeGreaterThanOrEqual(20);
+    // Each section is its own grid: the gap now separates the sticky label
+    // column from the controls instead of the three former form columns.
+    expect(await page.locator('#quote-form > section').first().evaluate(element => parseFloat(getComputedStyle(element).columnGap))).toBeGreaterThanOrEqual(20);
     await bounds(page, primary, true);
   } else {
     const production = await page.locator('section[aria-labelledby="machine-heading"]').boundingBox();
@@ -127,20 +180,24 @@ test('fields have breathing room and paired controls align', async ({ page }, in
     expect(extras.y + extras.height).toBeLessThanOrEqual(production.y + production.height);
     const width = page.viewportSize().width;
     if (width > 1050) {
-      // Landscape iPad is 1080px: it uses the shared desktop grid, where
-      // sections are display:contents and their bounding boxes are not columns.
+      // Landscape iPad is 1080px: it uses the desktop workbench, where every
+      // section is one row with its label column left of its controls.
       expect(width).toBe(1080);
-      const spool = await page.locator('.calculator-spool-picker .spool-picker-trigger').boundingBox();
-      const allowance = await page.locator('#errorPercent').boundingBox();
-      expect(spool.x + spool.width).toBeLessThanOrEqual(allowance.x);
-      expect(Math.abs(spool.y + spool.height - allowance.y - allowance.height)).toBeLessThanOrEqual(1);
-      await alignedGramsRow(page);
+      const materialSection = await page.locator('section[aria-labelledby="material-heading"]').boundingBox();
+      const head = await page.locator('section[aria-labelledby="material-heading"] .section-head').boundingBox();
+      const body = await page.locator('section[aria-labelledby="material-heading"] .section-body').boundingBox();
+      expect(head.x + head.width).toBeLessThanOrEqual(body.x);
+      expect(materialSection.y + materialSection.height).toBeLessThanOrEqual(production.y);
+      await alignedPairedRows(page);
     } else if (width <= 600) {
       // A single-column phone stacks Material before Production; neither section overlaps.
       expect(grams.y + grams.height).toBeLessThanOrEqual(production.y);
     } else {
+      // Portrait tablets collapse each section to one column: the heading sits
+      // above its own controls and Material stays entirely above Production.
       const materialSection = await page.locator('section[aria-labelledby="material-heading"]').boundingBox();
-      expect(materialSection.x + materialSection.width).toBeLessThanOrEqual(production.x);
+      expect(materialSection.y + materialSection.height).toBeLessThanOrEqual(production.y);
+      expect(Math.abs(materialSection.x - production.x)).toBeLessThanOrEqual(1);
       expect(grams.y).toBeGreaterThanOrEqual(material.y + material.height);
     }
     for (const id of ['extraProductionCost', 'grams']) {
