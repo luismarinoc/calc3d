@@ -15,17 +15,22 @@ async function ready(page) {
   await expect(page.locator('#spool-info')).not.toBeEmpty();
   await expect(page.locator('#save')).toBeEnabled();
 }
-/** A second catalogue identity through the same public RPC the settings page uses. */
-async function addSpoolProfile(page, { name, material, purchasePrice, netWeightGrams = 1000 }) {
-  const error = await page.evaluate(async payload => {
-    const { client } = await import('/src/auth/browser.mjs');
-    const { error } = await client.rpc('calc3d_save_spool_profile', { payload, expected_revision: 0 });
-    return error?.message ?? null;
-  }, { name, material, brand: 'Prueba', purchasePrice, netWeightGrams });
-  if (error) throw Error(error);
+/**
+ * A second catalogue identity seeded into the fake server exactly as `signIn` seeds the
+ * first, and as `calculator-brand-colors.pw.mjs` and `brand-management.pw.mjs` seed theirs.
+ * Writing it through `calc3d_save_spool_profile` is not available here: `main` restricted
+ * common spool maintenance to admins, and these tests must keep driving the calculator as
+ * an ordinary member, so the catalogue is a precondition rather than a member action.
+ */
+async function addSpoolProfile(page, remote, { id, name, material, purchasePrice, netWeightGrams = 1000 }) {
+  remote.profiles.push({ id, owner_id: remote.user.id, name, material, brand: 'Prueba',
+    purchase_price: purchasePrice, net_weight_grams: netWeightGrams, revision: 1,
+    created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' });
   await page.reload();
   await ready(page);
 }
+/** The fixture-owned identity of the second spool, distinct from the one `signIn` seeds. */
+const secondProfile = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'PLA rojo', material: 'PLA', purchasePrice: 30000 };
 /** The round reference baseline the existing suites pin: $7.725 cost, $15.450 price. */
 async function baseline(page) {
   await setPrinterCosts(page, { watts: 130, electricityPricePerKwh: 230, replacementCost: 220000, replacementLifetimeHours: 4320 });
@@ -99,11 +104,11 @@ test('the draft starts with one filament and offers rows up to the ceiling of fo
   expect(await remoteQuotes(page)).toEqual(before);
 });
 
-test('a second filament raises the material and the total at its own price', async ({ page }) => {
+test('a second filament raises the material and the total at its own price', async ({ page, remote }) => {
   await page.goto('/');
   await ready(page);
   const before = await remoteQuotes(page);
-  await addSpoolProfile(page, { name: 'PLA rojo', material: 'PLA', purchasePrice: 30000 });
+  await addSpoolProfile(page, remote, secondProfile);
   await baseline(page);
   await expect(page.locator('#amount-material')).toContainText('$6.468');
   await expect(page.locator('#amount-material')).toContainText('294 g');
@@ -203,11 +208,11 @@ test('a historical copy never inherits the draft extra filaments', async ({ page
   expect(await remoteQuotes(page)).toEqual(before);
 });
 
-test('a reference copy saved with two filaments reopens with both', async ({ page }) => {
+test('a reference copy saved with two filaments reopens with both', async ({ page, remote }) => {
   await page.goto('/');
   await ready(page);
   expect(await remoteQuotes(page)).toHaveLength(0);
-  await addSpoolProfile(page, { name: 'PLA rojo', material: 'PLA', purchasePrice: 30000 });
+  await addSpoolProfile(page, remote, secondProfile);
   await baseline(page);
   await page.locator('#add-filament').click();
   await page.locator('#filamentSpoolId2').selectOption({ label: 'PLA rojo · PLA · Prueba' });

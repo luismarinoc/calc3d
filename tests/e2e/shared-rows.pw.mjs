@@ -172,7 +172,11 @@ test('paired controls inside a section align their tops, sizes and captions', as
       // filament rows, and a minimal scroll can leave a fractional sliver of a control
       // outside the viewport. The requirement is unchanged: each control must be brought
       // entirely into view.
-      await page.locator(`#${id}`).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      // Instant, because `src/styles.css` sets `html { scroll-behavior: smooth }`: a centred
+      // smooth scroll is still animating when this returns, and the animation then undoes
+      // the instant `window.scrollTo` that `summaryStaysVisible` relies on, leaving `scrollY`
+      // parked away from its target. The same instant centring `spool-order.pw.mjs` uses.
+      await page.locator(`#${id}`).evaluate((element) => element.scrollIntoView({ behavior: 'instant', block: 'center' }));
       await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });
     }
     await summaryStaysVisible(page);
