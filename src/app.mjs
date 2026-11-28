@@ -113,6 +113,21 @@ tabs.forEach((tab, index) => {
   });
 });
 
+// Whole CLP hides what a gram actually costs, so the per-gram figure keeps its cents.
+const currencyPerGram = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/**
+ * What the filament cost the business, for the administrator who maintains the catalogue.
+ * A member quotes without it. This keeps the price off the screen; it does not protect it,
+ * because the browser already holds every spool's price to compute the material cost.
+ */
+function spoolPrice(spool) {
+  if (catalogRole !== 'admin' || !spool) return '';
+  const price = Number(spool.purchasePrice);
+  const weight = Number(spool.netWeightGrams);
+  if (!Number.isFinite(price) || !Number.isFinite(weight) || weight <= 0) return '';
+  const perGram = price / weight;
+  return ` · ${currency.format(perGram * 1000)}/kg · ${currencyPerGram.format(perGram)}/g`;
+}
 function describeSpool() {
   const spool = catalog.find(item => item.id === spoolSelect.value);
   document.querySelector('#spool-info').replaceChildren();
@@ -124,8 +139,8 @@ function describeSpool() {
       info.append(link);
     }
   } else if (spool?.purchaseId) {
-    info.textContent = `Compra de prueba ${spool.purchaseId} · bobina ${spool.spoolId} · ${spool.material}, ${spool.brand}, ${spool.color} · ${spool.date}. No representa saldo disponible ni descuenta consumo.`;
-  } else if (spool) info.textContent = spool.label;
+    info.textContent = `Compra de prueba ${spool.purchaseId} · bobina ${spool.spoolId} · ${spool.material}, ${spool.brand}, ${spool.color} · ${spool.date}${spoolPrice(spool)}. No representa saldo disponible ni descuenta consumo.`;
+  } else if (spool) info.textContent = `${spool.label}${spoolPrice(spool)}`;
   else info.textContent = 'La bobina guardada ya no está disponible. La copia conserva su costo original; selecciona una bobina disponible para un cálculo nuevo.';
 }
 function setSpool() {
