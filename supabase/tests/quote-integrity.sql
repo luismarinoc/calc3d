@@ -10,6 +10,13 @@ declare ref_base jsonb := ref_no_wm || jsonb_build_object(
   'result', ref_no_wm->'result' || jsonb_build_object(
     'breakdown', ref_no_wm->'result'->'breakdown' || '{"workmanship":50}'::jsonb,
     'totalCost', 61, 'basePrice', 122, 'finalPrice', 122, 'commercialProfit', 61));
+-- Reference payload carrying the shipping inputs, with a forged shipping result the server must discard.
+declare ref_ship jsonb := ref_base || jsonb_build_object(
+  'input', ref_base->'input' || '{"packagingCost":5,"shippingCost":3000,"shippingPayer":"client"}'::jsonb,
+  'result', ref_base->'result' || jsonb_build_object(
+    'breakdown', ref_base->'result'->'breakdown' || '{"packaging":5}'::jsonb,
+    'totalCost', 66, 'basePrice', 132, 'finalPrice', 132, 'commercialProfit', 66,
+    'shippingAmount', 1, 'shippingPaidByClient', false, 'clientTotal', 7));
 declare before_rows jsonb; before_counter jsonb; state text; message text; candidate jsonb;
 begin
   for candidate in select value from jsonb_array_elements(jsonb_build_array(
@@ -52,7 +59,17 @@ begin
       jsonb_build_object('payload', jsonb_set(ref_base, '{input,workmanshipRatePerHour}', '-1'::jsonb), 'message', 'Invalid quote input'),
       jsonb_build_object('payload', jsonb_set(ref_base, '{input,postProcessingMinutes}', '"30"'::jsonb), 'message', 'Invalid quote input'),
       jsonb_build_object('payload', jsonb_set(ref_base, '{input,packagingMinutes}', 'null'::jsonb), 'message', 'Invalid quote input'),
-      jsonb_build_object('payload', jsonb_set(ref_base, '{result,breakdown,workmanship}', '"50"'::jsonb), 'message', 'Invalid quote breakdown')
+      jsonb_build_object('payload', jsonb_set(ref_base, '{result,breakdown,workmanship}', '"50"'::jsonb), 'message', 'Invalid quote breakdown'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{input,packagingCost}', '-1'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{input,shippingCost}', '"3000"'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{input,shippingCost}', 'null'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{input,shippingPayer}', '"seller"'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{input,shippingPayer}', '""'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{input,shippingPayer}', '3'::jsonb), 'message', 'Invalid quote input'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{result,breakdown,packaging}', '"5"'::jsonb), 'message', 'Invalid quote breakdown'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{result,shippingAmount}', '"3000"'::jsonb), 'message', 'Invalid quote financial result'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{result,clientTotal}', '-1'::jsonb), 'message', 'Invalid quote financial result'),
+      jsonb_build_object('payload', jsonb_set(ref_ship, '{result,shippingPaidByClient}', '"true"'::jsonb), 'message', 'Invalid quote financial result')
     )) loop
       select coalesce(jsonb_agg(to_jsonb(q) order by q.number), '[]'::jsonb) into before_rows from public.calc3d_quotes q;
       select coalesce(jsonb_agg(to_jsonb(c) order by c.owner_id), '[]'::jsonb) into before_counter from public.calc3d_quote_counters c;
@@ -82,11 +99,36 @@ begin
              (result->'breakdown'->>'allowance')::numeric <> 1 or (result->>'basePrice')::numeric <> 22
         from public.calc3d_save_quote(ref_no_wm)) then
     raise exception 'reference quote without workmanship inputs changed'; end if;
+  -- The same pre-shipping payload keeps its total and gains the new keys at their neutral values.
+  if (select coalesce((result->'breakdown'->>'packaging')::numeric, -1) <> 0 or (result->>'totalCost')::numeric <> 11 or
+             coalesce((result->>'shippingAmount')::numeric, -1) <> 0 or (result->>'shippingPaidByClient')::boolean <> false or
+             coalesce((result->>'clientTotal')::numeric, -1) <> 22 or (result->>'finalPrice')::numeric <> 22
+        from public.calc3d_save_quote(ref_no_wm)) then
+    raise exception 'reference quote without shipping inputs changed'; end if;
   -- Workmanship is derived server-side and stays outside the allowance base.
   if (select coalesce((result->'breakdown'->>'workmanship')::numeric, -1) <> 50 or (result->>'totalCost')::numeric <> 61 or
              (result->'breakdown'->>'allowance')::numeric <> 1 or (result->>'basePrice')::numeric <> 122
         from public.calc3d_save_quote(ref_base)) then
     raise exception 'server-side workmanship not derived'; end if;
+  -- Packaging is a cost the multiplier reaches; shipping is derived server-side, never charged a margin.
+  if (select (result->'breakdown'->>'packaging')::numeric <> 5 or (result->>'totalCost')::numeric <> 66 or
+             (result->'breakdown'->>'allowance')::numeric <> 1 or (result->>'basePrice')::numeric <> 132 or
+             (result->>'finalPrice')::numeric <> 132 or (result->>'commercialProfit')::numeric <> 66 or
+             (result->>'shippingAmount')::numeric <> 3000 or (result->>'shippingPaidByClient')::boolean <> true or
+             (result->>'clientTotal')::numeric <> 3132
+        from public.calc3d_save_quote(ref_ship)) then
+    raise exception 'server-side shipping not derived'; end if;
+  -- With `reference` the shipping amount is reported and reaches no total at all.
+  if (select (result->>'shippingAmount')::numeric <> 3000 or (result->>'shippingPaidByClient')::boolean <> false or
+             (result->>'clientTotal')::numeric <> 132 or (result->>'totalCost')::numeric <> 66
+        from public.calc3d_save_quote(jsonb_set(ref_ship, '{input,shippingPayer}', '"reference"'::jsonb))) then
+    raise exception 'reference-only shipping reached a total'; end if;
+  -- Legacy gains no shipping input: the keys are ignored exactly as before the migration.
+  if (select (result->>'finalPrice')::numeric <> 20 or result ? 'shippingAmount' or result ? 'clientTotal' or
+             result->'breakdown' ? 'packaging'
+        from public.calc3d_save_quote(jsonb_set(base, '{input}', base->'input' ||
+          '{"packagingCost":500,"shippingCost":3000,"shippingPayer":"client"}'::jsonb))) then
+    raise exception 'legacy quote gained shipping'; end if;
 end $$;
 set role anon;
 do $$ begin

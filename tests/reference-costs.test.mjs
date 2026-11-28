@@ -12,7 +12,7 @@ test('reference example preserves intermediate precision, including sale from un
   const result = calculateReferenceQuote(input);
   assert.deepEqual(input, before);
   assert.deepEqual(Object.fromEntries(Object.entries(result.breakdown).map(([key, value]) => [key, value.toFixed(2)])), {
-    material: '6468.00', electricity: '328.90', wear: '560.19', allowance: '367.85', workmanship: '0.00', maintenance: '0.00', labor: '0.00', extras: '0.00',
+    material: '6468.00', electricity: '328.90', wear: '560.19', allowance: '367.85', workmanship: '0.00', packaging: '0.00', maintenance: '0.00', labor: '0.00', extras: '0.00',
   });
   assert.equal(result.totalCost.toFixed(2), '7724.94');
   assert.equal(result.basePrice.toFixed(2), '15449.88');

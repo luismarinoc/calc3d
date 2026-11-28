@@ -134,7 +134,7 @@ function values() {
   const data = Object.fromEntries([...new FormData(form).entries()]);
   if (data.calculationMode !== 'reference') {
     for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier',
-      ...workmanshipFields]) delete data[name];
+      ...workmanshipFields, ...shippingFields]) delete data[name];
   }
   const spool = selectedSpool(catalog, data.spoolId, pinnedSpool);
   if (spool) {
@@ -170,6 +170,18 @@ function clearWorkmanship() {
   const unit = form.elements.namedItem('workmanshipUnit');
   if (unit) unit.value = 'minutes';
   showTimeUnit();
+}
+// Packaging and shipping are current costs too: the legacy calculation discards them on save,
+// so a legacy copy must neither show them nor inherit them from the draft it replaces.
+const shippingInputs = ['packagingCost', 'shippingCost'];
+const shippingFields = [...shippingInputs, 'shippingPayer'];
+function clearShipping() {
+  for (const name of shippingInputs) {
+    const field = form.elements.namedItem(name);
+    if (field) field.value = '';
+  }
+  const payer = form.elements.namedItem('shippingPayer');
+  if (payer) payer.value = 'reference';
 }
 const timeInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes'];
 let timeUnit = 'minutes';
@@ -216,6 +228,7 @@ function showSectionAmounts(result) {
     sectionAmount('#amount-material', null);
     sectionAmount('#amount-production', null);
     sectionAmount('#amount-workmanship', null);
+    sectionAmount('#amount-shipping', null);
     return;
   }
   const grams = Number(form.elements.namedItem('grams').value);
@@ -228,6 +241,8 @@ function showSectionAmounts(result) {
     .reduce((sum, name) => sum + (Number(form.elements.namedItem(name)?.value) || 0), 0);
   const inHours = form.elements.namedItem('workmanshipUnit')?.value === 'hours';
   sectionAmount('#amount-workmanship', result.breakdown.workmanship ?? 0, `${worked} ${inHours ? 'hrs' : 'min'}`);
+  // The subtotal is the packaging, the only part of this section that is actually a cost.
+  sectionAmount('#amount-shipping', result.breakdown.packaging ?? 0, result.shippingAmount > 0 ? 'envío aparte' : '');
 }
 function canSaveSpool() {
   return catalog.some(item => item.id === spoolSelect.value) ||
@@ -259,15 +274,22 @@ function render() {
   }
   const result = current.result;
   showSectionAmounts(result);
-  const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', extras: 'Otros costos' };
+  const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', packaging: 'Empaque', extras: 'Otros costos' };
   const historicalCosts = result.breakdown.maintenance + result.breakdown.labor;
   for (const [key, value] of Object.entries(result.breakdown)) {
     if (key === 'maintenance') {
       if (historicalCosts > 0) row(content, 'Costos históricos', historicalCosts);
       // Labour is only listed when it is actually charged; an unused rate adds no row.
-    } else if (key === 'workmanship') {
+    } else if (key === 'workmanship' || key === 'packaging') {
+      // Packaging follows labour: an unused box is no cost, so it earns no row.
       if (value > 0) row(content, labels[key], value);
     } else if (key !== 'labor') row(content, labels[key], value);
+  }
+  // Shipping is never a cost and never carries the multiplier: it is reported beside the
+  // costs, above the total it stays out of, and only when there is an amount to report.
+  if (result.shippingAmount > 0) {
+    const charged = result.shippingPaidByClient && result.clientTotal > 0;
+    row(content, charged ? 'Envío (lo paga el cliente)' : 'Envío (solo referencia)', result.shippingAmount, 'reference-row');
   }
   row(content, 'Costo total', result.totalCost, 'cost-total');
   if (current.input.purpose === 'internal') {
@@ -279,6 +301,8 @@ function render() {
     row(content, 'Descuento', result.discountAmount === 0 ? 0 : -result.discountAmount);
     row(content, 'Recargo', result.surchargeAmount);
     row(content, 'Precio final estimado', result.finalPrice, 'sale-total');
+    // The final price is the price of the work; the client total adds the shipping it carries.
+    if (result.clientTotal !== undefined) row(content, 'Total que paga el cliente', result.clientTotal, 'client-total');
     row(content, 'Ganancia estimada', result.commercialProfit);
   }
 }
@@ -319,8 +343,9 @@ function renderHistory() {
       const saved = await repositories.quotes.get(record.id);
       if (!saved || !accessible) return;
       setClient(saved.client);
-      // A record saved before workmanship existed must not inherit the draft's values.
+      // A record saved before workmanship or shipping existed must not inherit the draft's values.
       clearWorkmanship();
+      clearShipping();
       // The copy's own unit relabels the fields; its numbers are already in that unit.
       for (const [name, value] of Object.entries(saved.form || {})) {
         const field = form.elements.namedItem(name);
@@ -362,6 +387,7 @@ function toggleMode() {
   document.querySelector('#legacy-markup').hidden = reference;
   // Never offer an input whose value the legacy calculation would silently discard.
   document.querySelector('#workmanship-section').hidden = !reference;
+  document.querySelector('#shipping-section').hidden = !reference;
   render();
 }
 function togglePurpose(reset = true) {

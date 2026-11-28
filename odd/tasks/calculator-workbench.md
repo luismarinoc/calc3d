@@ -51,7 +51,7 @@ never saved with, and must not attribute new fields to a record that lacks them.
 |---|---|---|---|
 | T1 | S1 | Layout: `index.html`, `src/styles.css`, affected e2e layout tests | 970ae8b |
 | T2 | S2 | Labour breakdown: form, `src/ui/quote.mjs`, `src/app.mjs`, SQL migration | 970ae8b |
-| T3 | S3 | Shipping and packaging: `src/domain/reference-costs.mjs` + UI | |
+| T3 | S3 | Shipping and packaging: domain, SQL migration, UI, e2e | pending |
 | T4 | S4, S7 | Multi-filament material rows: domain contract + UI + historical compatibility | |
 | T5 | S5 | Summary proportions | |
 | T6 | S6 | PDF export | |
@@ -79,6 +79,12 @@ L3. Design `design/calculator-redesign/` holds three directions; `03-mesa-de-tra
 and `01-costo-a-la-vista.html` and `02-flujo-por-pasos.html` remain alternatives. The reference site's green palette
 and multicolour doughnut were deliberately not adopted: the artboards use only `design/system.md` tokens, and the
 cost distribution uses proportion plus label plus percentage instead of colour alone.
+
+L15. T1 left a stale assertion behind. `tests/e2e/printer-profiles-results.pw.mjs` still budgeted
+`scrollHeight <= 800` and had been failing since T1; it was not in the eight suites the explorer mapped, so the
+layout change never reached it. Updated to the L5 requirement with the same strictness: no horizontal overflow,
+every named control reachable and at least 44px, and the summary panel wholly inside the viewport with the page
+scrolled both to the top and to the bottom.
 
 L14. User decisions after reviewing T2, with one correction. Shipping: `Lo absorbo yo` was dropped from the
 selector. The user first chose an interpretation under which an absorbed shipping cost is added to what the

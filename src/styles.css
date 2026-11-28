@@ -95,6 +95,8 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
 .result-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
 .result-row span { color: var(--muted); }
 .result-row strong { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; }
+/* Shipping is reported, not charged: it must not read as one of the costs above it. */
+.result-row.reference-row span, .result-row.reference-row strong { color: var(--muted); font-style: italic; }
 .result-row.cost-total { margin-top: 4px; padding: 9px 0; border-top: 1px solid var(--text); color: var(--text); font-size: 14px; font-weight: 700; }
 .result-row.cost-total span, .result-row.expense-total span { color: var(--text); }
 .result-row.cost-total strong { font-size: 16px; }

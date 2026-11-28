@@ -49,6 +49,13 @@ export function calculateReferenceQuote(input) {
   const maintenance = nonnegative(input.maintenancePerHour, 'maintenancePerHour', 0) * duration;
   const labor = nonnegative(input.laborMinutes, 'laborMinutes', 0) / 60 * nonnegative(input.laborRatePerHour, 'laborRatePerHour', 0);
   const extras = nonnegative(input.extraProductionCost, 'extraProductionCost', 0);
+  // Packaging is an ordinary seller cost; shipping is never a cost and never carries the multiplier.
+  const packaging = nonnegative(input.packagingCost, 'packagingCost', 0);
+  const shippingAmount = money(nonnegative(input.shippingCost, 'shippingCost', 0));
+  const shippingPayer = input.shippingPayer === undefined ? 'reference' : input.shippingPayer;
+  // Exactly two modes: the artboard's third option collapsed onto `client` and was dropped (Log L14).
+  if (!['reference', 'client'].includes(shippingPayer)) throw new TypeError('shippingPayer debe ser reference o client.');
+  const shippingPaidByClient = shippingPayer === 'client';
   // Workmanship is the current, itemised human cost. It is deliberately separate from the
   // retired `labor` and `maintenance` keys, which only carry the meaning of older records.
   const workmanshipMinutes = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']
@@ -59,7 +66,9 @@ export function calculateReferenceQuote(input) {
   const wear = replacementCost / lifetime * duration;
   // The allowance covers the printed inputs only; human time is not an estimation error.
   const allowance = (material + electricity + wear) * errorPercent / 100;
-  const raw = { material, electricity, wear, allowance, workmanship, maintenance, labor, extras };
+  // `packaging` sits after `workmanship`, past the allowance boundary and before the retired keys:
+  // the allowance covers material, electricity and wear only, and `extras` stays the final catch-all.
+  const raw = { material, electricity, wear, allowance, workmanship, packaging, maintenance, labor, extras };
   const total = Object.values(raw).reduce((sum, part) => sum + part, 0);
   const breakdown = Object.fromEntries(Object.entries(raw).map(([name, amount]) => [name, money(amount)]));
   const totalCost = money(total);
@@ -74,9 +83,11 @@ export function calculateReferenceQuote(input) {
         throw new RangeError(input.purpose === 'gift' ? 'El regalo no admite descuentos ni recargos.' : 'El trabajo interno no admite descuentos ni recargos.');
       }
     }
+    // Shipping is informative for work that is never sold: reported, never charged.
     return { breakdown, totalCost, internalCost: input.purpose === 'internal' ? totalCost : 0,
       ...(input.purpose === 'gift' ? { giftCost: totalCost } : {}), basePrice: 0, discountAmount: 0,
-      surchargeAmount: 0, finalPrice: 0, commercialProfit: 0 };
+      surchargeAmount: 0, finalPrice: 0, commercialProfit: 0, shippingAmount, shippingPaidByClient,
+      clientTotal: 0 };
   }
   const multiplier = positive(input.multiplier, 'multiplier');
   const basePrice = money(total * multiplier);
@@ -84,6 +95,8 @@ export function calculateReferenceQuote(input) {
   const surchargeAmount = adjustment(input.surcharge, 'surcharge', basePrice);
   const finalPrice = money(basePrice - discountAmount + surchargeAmount);
   if (finalPrice < totalCost) throw new RangeError(`El precio final no puede ser menor al costo total (faltan ${money(totalCost - finalPrice)} CLP).`);
+  // Shipping is added after the multiplier, so it is passed through exactly and earns nothing.
   return { breakdown, totalCost, internalCost: 0, basePrice, discountAmount, surchargeAmount,
-    finalPrice, commercialProfit: money(finalPrice - totalCost) };
+    finalPrice, commercialProfit: money(finalPrice - totalCost), shippingAmount, shippingPaidByClient,
+    clientTotal: money(finalPrice + (shippingPaidByClient ? shippingAmount : 0)) };
 }

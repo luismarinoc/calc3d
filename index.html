@@ -97,8 +97,22 @@
           </div>
         </section>
 
+        <section id="shipping-section" aria-labelledby="shipping-heading">
+          <div class="section-head"><span>05</span><h2 id="shipping-heading">Envío y empaque</h2><span class="section-amount" id="amount-shipping"></span></div>
+          <div class="section-body">
+            <div class="fields">
+              <!-- Whole CLP: a decimal would store an amount that differs from the displayed
+                   one, because the server rounds exact numerics and the browser binary floats. -->
+              <div class="row-pair shipping-pair"><label for="packagingCost">Caja y empaque · CLP<input id="packagingCost" name="packagingCost" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-describedby="shipping-help"></label>
+              <label for="shippingCost">Costo de envío · CLP<input id="shippingCost" name="shippingCost" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label></div>
+              <label class="wide" for="shippingPayer">¿Quién paga el envío?<select id="shippingPayer" name="shippingPayer" aria-describedby="shipping-help"><option value="reference">Solo referencia</option><option value="client">Lo paga el cliente</option></select></label>
+              <p class="hint wide" id="shipping-help">El empaque siempre es costo tuyo y el multiplicador lo cubre. El envío nunca es costo ni lleva multiplicador: con «Solo referencia» no entra en ningún total.</p>
+            </div>
+          </div>
+        </section>
+
         <section class="commercial-section" aria-labelledby="commercial-heading">
-          <div class="section-head"><span>05</span><h2 id="commercial-heading">Precio de venta</h2></div>
+          <div class="section-head"><span>06</span><h2 id="commercial-heading">Precio de venta</h2></div>
           <div class="section-body">
             <fieldset id="commercial"><legend>Precio de venta</legend><p class="hint commercial-help" id="commercial-help">Multiplicador del costo, no margen. En el cálculo anterior se usa ganancia sobre costo (%). Descuento y recargo porcentuales se calculan por separado sobre el precio base.</p>
               <div class="fields"><label class="wide" id="reference-multiplier" for="multiplierPreset">Multiplicador de venta<select id="multiplierPreset" name="multiplierPreset" aria-describedby="commercial-help"><option value="2">×2</option><option value="2.5">×2.5</option><option value="3">×3</option><option value="3.5">×3.5</option><option value="4">×4</option><option value="5">×5</option><option value="custom">Personalizado</option></select></label>

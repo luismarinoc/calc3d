@@ -9,7 +9,7 @@ import { calculateQuote } from '../src/domain/costs.mjs';
 import { calculateReferenceQuote } from '../src/domain/reference-costs.mjs';
 
 const paths = ['202610210001_calc3d_storage.sql', '202610210002_calc3d_invitations.sql', '202610260002_calc3d_quote_integrity.sql',
-  '202611280001_calc3d_workmanship.sql'].map(name => resolve('supabase/migrations', name));
+  '202611280001_calc3d_workmanship.sql', '202611280002_calc3d_shipping.sql'].map(name => resolve('supabase/migrations', name));
 const owner = 'ab174a71-71c7-4cd7-8a4f-60ebd5f99fd6';
 const member = '11111111-1111-4111-8111-111111111111';
 function call(program, args) {
@@ -81,12 +81,16 @@ test('public admission derives new quote totals from input and preserves histori
     // Additive promise: a reference quote accepted before the workmanship migration, with no workmanship key anywhere.
     const beforeSource = { ...reference, purpose: 'sale' };
     const beforeExpected = expected('reference', beforeSource);
-    const beforeBreakdown = Object.fromEntries(Object.entries(beforeExpected.breakdown).filter(([key]) => key !== 'workmanship'));
+    // The pre-migration server knew neither workmanship nor packaging nor the shipping fields.
+    const beforeBreakdown = Object.fromEntries(Object.entries(beforeExpected.breakdown)
+      .filter(([key]) => !['workmanship', 'packaging'].includes(key)));
+    const beforeResult = Object.fromEntries(Object.entries({ ...beforeExpected, breakdown: beforeBreakdown })
+      .filter(([key]) => !['shippingAmount', 'shippingPaidByClient', 'clientTotal'].includes(key)));
     const beforePayload = payload('reference', beforeSource, { ...beforeExpected, breakdown: beforeBreakdown });
     const beforeSaved = JSON.parse(ok(auth(owner, `with saved as (select * from public.calc3d_save_quote(${literal(beforePayload)}))
       select jsonb_build_object('number', number, 'result', result)::text from saved;`)));
-    assert.deepEqual(beforeSaved.result, { ...beforeExpected, breakdown: beforeBreakdown },
-      'the pre-migration server derives a reference breakdown without workmanship');
+    assert.deepEqual(beforeSaved.result, beforeResult,
+      'the pre-migration server derives a reference breakdown without workmanship, packaging or shipping');
     const beforeRow = ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where number='${beforeSaved.number}'`));
     call('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-f', paths[3]]);
     assert.equal(ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where number='${beforeSaved.number}'`)), beforeRow,
@@ -96,6 +100,21 @@ test('public admission derives new quote totals from input and preserves histori
     assert.equal(afterSaved.breakdown.workmanship, 0, 'absent workmanship inputs default to zero');
     assert.deepEqual({ ...afterSaved, breakdown: Object.fromEntries(Object.entries(afterSaved.breakdown).filter(([key]) => key !== 'workmanship')) },
       beforeSaved.result, 'a payload without workmanship inputs keeps its pre-migration total and components');
+    // Additive promise for shipping: the stored row and the same payload survive the next migration too.
+    const preShippingRow = ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where number='${beforeSaved.number}'`));
+    call('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-f', paths[4]]);
+    assert.equal(ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where number='${beforeSaved.number}'`)), preShippingRow,
+      'the shipping migration must not rewrite or re-derive an already stored reference row');
+    assert.equal(ok(`select result::text from public.calc3d_quotes where number='COT-000099'`), baseline);
+    const shippingSaved = JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(beforePayload)});`)));
+    assert.equal(shippingSaved.breakdown.packaging, 0, 'absent packaging input defaults to zero');
+    assert.equal(shippingSaved.shippingAmount, 0);
+    assert.equal(shippingSaved.shippingPaidByClient, false);
+    assert.equal(shippingSaved.clientTotal, shippingSaved.finalPrice, 'with no shipping the client pays the work only');
+    assert.equal(shippingSaved.totalCost, afterSaved.totalCost,
+      'a payload without shipping inputs keeps the total it was stored with before the migration');
+    assert.deepEqual(Object.fromEntries(Object.entries(shippingSaved.breakdown).filter(([key]) => key !== 'packaging')),
+      afterSaved.breakdown, 'and keeps every component it was stored with');
     const check = resolve('supabase/tests/quote-integrity.sql');
     call('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-f', check]);
     for (const mode of ['legacy', 'reference']) for (const purpose of ['sale', 'internal', 'gift']) {
@@ -120,15 +139,33 @@ test('public admission derives new quote totals from input and preserves histori
     assert.equal(workmanshipSaved.breakdown.workmanship, 3000);
     assert.equal(workmanshipSaved.breakdown.allowance, beforeSaved.result.breakdown.allowance,
       'workmanship must stay outside the allowance base');
+    // Packaging and shipping are derived from the inputs; a forged shipping result is discarded.
+    const shippingSource = { ...workmanshipSource, packagingCost: 800, shippingCost: 4500, shippingPayer: 'client' };
+    const shippingCorrect = expected('reference', shippingSource);
+    const shippingDerived = JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(payload('reference', shippingSource,
+      { ...shippingCorrect, shippingAmount: 1, shippingPaidByClient: false, clientTotal: 7,
+        breakdown: { ...shippingCorrect.breakdown, packaging: 0 } }))});`)));
+    assert.deepEqual(shippingDerived, shippingCorrect, 'reference packaging and shipping must be recomputed server-side');
+    assert.equal(shippingDerived.breakdown.packaging, 800);
+    assert.equal(shippingDerived.clientTotal, Number((shippingDerived.finalPrice + 4500).toFixed(2)));
+    assert.equal(shippingDerived.commercialProfit, Number((shippingDerived.finalPrice - shippingDerived.totalCost).toFixed(2)),
+      'shipping must not inflate the profit');
+    assert.equal(shippingDerived.breakdown.allowance, beforeSaved.result.breakdown.allowance,
+      'packaging must stay outside the allowance base');
     // Legacy mode gains no input: the workmanship keys are ignored there exactly as before the migration.
     const legacyWithWorkmanship = payload('legacy', { ...input, postProcessingMinutes: 25,
       packagingMinutes: 10, customerSupportMinutes: 5, workmanshipRatePerHour: 4500 }, expected('legacy', input));
     assert.deepEqual(JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(legacyWithWorkmanship)});`))),
       previousResult, 'legacy saves must keep their pre-migration result and gain no workmanship key');
+    // Legacy mode gains no shipping input either: the keys are ignored exactly as before the migration.
+    const legacyWithShipping = payload('legacy', { ...input, packagingCost: 800, shippingCost: 4500,
+      shippingPayer: 'client' }, expected('legacy', input));
+    const legacySaved = JSON.parse(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(legacyWithShipping)});`)));
+    assert.deepEqual(legacySaved, previousResult, 'legacy saves must gain no packaging, shipping or clientTotal');
     // Existing method with omitted mode, accepted by original clients, remains unchanged.
     const valid = payload('legacy', input);
     assert.deepEqual(JSON.parse(ok(auth(member, `select result::text from public.calc3d_save_quote(${literal(valid)});`))), valid.result);
-    assert.equal(ok(auth(owner, 'select next_number from public.calc3d_quote_counters')), '17');
+    assert.equal(ok(auth(owner, 'select next_number from public.calc3d_quote_counters')), '24');
     assert.equal(ok(auth(member, 'select next_number from public.calc3d_quote_counters')), '2');
   } finally {
     if (started) call('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']);

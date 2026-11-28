@@ -19,10 +19,14 @@ const fields = {
   discountValue: ['Descuento', 0], surchargeValue: ['Recargo', 0],
   postProcessingMinutes: ['Post-procesado', 0], packagingMinutes: ['Empaque', 0],
   customerSupportMinutes: ['Atención al cliente', 0], workmanshipRatePerHour: ['Tarifa por hora', 0],
+  packagingCost: ['Caja y empaque', 0], shippingCost: ['Costo de envío', 0],
 };
 
 // Current itemised human time. The legacy integer calculator never knew these.
 const workmanshipFields = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes', 'workmanshipRatePerHour'];
+
+// Packaging is a seller cost; shipping only ever reaches what the client pays. Legacy never knew either.
+const shippingFields = ['packagingCost', 'shippingCost'];
 
 // Optional catalog accepts validated purchased spools alongside demos; omitted calls retain legacy behavior.
 export function evaluate(form, catalog = demoSpools) {
@@ -34,6 +38,7 @@ export function evaluate(form, catalog = demoSpools) {
   const reference = form.calculationMode === 'reference';
   if (form.calculationMode !== undefined && !['legacy', 'reference'].includes(form.calculationMode)) return invalid('Selecciona un método de cálculo válido.', 'calculationMode');
   const numbers = {};
+  let shippingPayer = 'reference';
   for (const [key, [label, min]] of Object.entries(fields)) {
     if ((form.purpose !== 'sale' || reference) && key === 'markupPercent') continue;
     if (form.purpose === 'internal' && !reference && ['discountValue', 'surchargeValue'].includes(key)) continue;
@@ -81,6 +86,12 @@ export function evaluate(form, catalog = demoSpools) {
         numbers[key] = Math.round(numbers[key] * 60);
       }
     }
+    // Exactly two modes; `Lo absorbo yo` was dropped because it collapsed onto `client` (Log L14).
+    const payer = form.shippingPayer;
+    if (payer !== undefined && String(payer) !== '') {
+      if (!['reference', 'client'].includes(payer)) return invalid('Selecciona quién paga el envío.', 'shippingPayer');
+      shippingPayer = payer;
+    }
   }
   if (!Number.isSafeInteger(numbers.hours)) return invalid('Las horas deben ser un entero no negativo.', 'hours');
   if (!Number.isInteger(numbers.minutes) || numbers.minutes > 59) return invalid('Los minutos deben estar entre 0 y 59.', 'minutes');
@@ -101,6 +112,7 @@ export function evaluate(form, catalog = demoSpools) {
       replacementCost: numbers.replacementCost, replacementLifetimeHours: numbers.replacementLifetimeHours,
       errorPercent: numbers.errorPercent, ...(form.purpose === 'sale' ? { multiplier: numbers.multiplier } : {}),
       ...Object.fromEntries(workmanshipFields.map((key) => [key, numbers[key]])),
+      ...Object.fromEntries(shippingFields.map((key) => [key, numbers[key]])), shippingPayer,
     } : { markupPercent: form.purpose === 'sale' ? numbers.markupPercent : 0 }),
   };
   if (form.purpose === 'sale') {
