@@ -85,15 +85,25 @@ test('reference costs, semantic hierarchy, non-sale expenses and compact bounds'
   }
   if (info.project.name === 'chromium-desktop') {
     await page.locator('#purpose').selectOption('sale');
-    const measurements = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, width: document.documentElement.scrollWidth }));
-    expect(measurements.height).toBeLessThanOrEqual(800);
-    expect(measurements.width).toBeLessThanOrEqual(1280);
+    // The workbench form is deliberately taller than the viewport. What may never leave it is
+    // the summary: the total has to stay readable while the form is scrolled. See T1 in
+    // odd/tasks/calculator-workbench.md, Log L5.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
     for (const id of ['printerProfile', 'errorPercent', 'save']) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
       const box = await page.locator(`#${id}`).boundingBox();
-      expect(box.height).toBeGreaterThanOrEqual(44);
-      expect(box.y + box.height).toBeLessThanOrEqual(800);
+      expect(box.height, id).toBeGreaterThanOrEqual(44);
+      await expect(page.locator(`#${id}`), id).toBeInViewport({ ratio: 1 });
     }
-    expect((await page.locator('.result').boundingBox()).y + (await page.locator('.result').boundingBox()).height).toBeLessThanOrEqual(800);
+    for (const position of [0, 100000]) {
+      await page.evaluate((top) => window.scrollTo(0, top), position);
+      await expect(page.locator('.result')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('#result-content')).toBeVisible();
+      const panel = await page.locator('.result').boundingBox();
+      expect(panel.y, `panel top at scroll ${position}`).toBeGreaterThanOrEqual(0);
+      expect(panel.y + panel.height, `panel bottom at scroll ${position}`).toBeLessThanOrEqual(800);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
   } else {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
     await page.locator('#extraProductionCost').scrollIntoViewIfNeeded();

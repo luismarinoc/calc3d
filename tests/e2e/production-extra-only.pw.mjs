@@ -1,6 +1,32 @@
 import { signedInTest as test, expect, remoteQuotes, remoteForPage, seedHistoricalQuote } from './supabase-fixture.mjs';
 const row = (page, label) => page.locator('#result-content .result-row').filter({ has: page.getByText(label, { exact: true }) });
 
+// The workbench form is intentionally tall, so the page height is no longer
+// budgeted. The requirement it replaces is that the summary panel stays inside
+// the viewport at 1280x800 even with the form scrolled to the bottom.
+async function summaryStaysVisible(page) {
+  const size = page.viewportSize();
+  const summary = page.locator('aside.result');
+  for (const position of ['top', 'bottom']) {
+    const target = await page.evaluate((place) => {
+      const top = place === 'bottom' ? document.documentElement.scrollHeight : 0;
+      window.scrollTo({ top, behavior: 'instant' });
+      return Math.max(0, Math.min(top, document.documentElement.scrollHeight - innerHeight));
+    }, position);
+    await page.waitForFunction(expected => Math.abs(scrollY - expected) <= 1, target);
+    await expect(summary, `summary visible at ${position}`).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#result-content')).toBeVisible();
+    await expect(page.locator('#result-content')).toBeInViewport();
+    const box = await summary.boundingBox();
+    expect(box.x, `summary left at ${position}`).toBeGreaterThanOrEqual(0);
+    expect(box.y, `summary top at ${position}`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `summary right at ${position}`).toBeLessThanOrEqual(size.width);
+    expect(box.y + box.height, `summary bottom at ${position}`).toBeLessThanOrEqual(size.height);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForFunction(() => scrollY === 0);
+}
+
 test('additional production costs expose only the single CLP amount directly', async ({ page }, info) => {
   await page.goto('/');
   await expect(page.locator('section[aria-labelledby="machine-heading"] > details')).toHaveCount(0);
@@ -8,8 +34,10 @@ test('additional production costs expose only the single CLP amount directly', a
   await expect(page.locator('.production-extras input:visible')).toHaveCount(1);
   await expect(page.getByLabel('Otros costos de producción · CLP', { exact: true })).toBeVisible();
   if (info.project.name === 'chromium-desktop') {
+    // The form scrolls; the amount stays fully reachable and the summary visible.
+    await page.locator('#extraProductionCost').scrollIntoViewIfNeeded();
     await expect(page.locator('#extraProductionCost')).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+    await summaryStaysVisible(page);
   }
   for (const id of ['maintenancePerHour', 'laborMinutes', 'laborRatePerHour', 'depreciationPerHour']) {
     await expect(page.locator(`#${id}`)).toBeHidden();

@@ -19,60 +19,145 @@
       <button id="history-tab" type="button" role="tab" aria-controls="history-panel" aria-selected="false" tabindex="-1">Historial</button>
     </div>
     <div id="calculator-panel" role="tabpanel" aria-labelledby="calculator-tab" class="workspace">
+      <!-- Only reaches paper: the sheet has to say what it quotes and for whom. -->
+      <div id="print-header" hidden>
+        <h2 id="print-title"></h2>
+        <p id="print-client"></p>
+        <p id="print-date"></p>
+      </div>
       <form id="quote-form" novalidate>
         <input id="calculationMode" name="calculationMode" type="hidden" value="reference">
         <div id="legacy-notice" class="historical-notice" role="note" hidden>
           <p>Esta copia usa el cálculo histórico en CLP enteros. Editarla no cambia el registro guardado.</p>
           <button id="start-current" type="button">Iniciar cálculo actual</button>
         </div>
-        <div class="material-column">
-        <section aria-labelledby="work-heading"><div class="section-head"><span>01 / Trabajo</span><h2 id="work-heading">Punto de partida</h2></div>
-          <div class="fields"><label class="wide" for="title">Nombre del trabajo<input id="title" name="title" type="text" maxlength="120" required value="Soporte de escritorio · ejemplo"></label>
-          <div class="row-pair purpose-pair"><label for="purpose">Propósito<select id="purpose" name="purpose" aria-describedby="work-help"><option value="sale">Venta</option><option value="internal">Uso interno / personal</option><option value="gift">Regalo</option></select></label>
-          <div id="client-details" class="client-details"><button id="client-toggle" type="button" aria-expanded="false" aria-controls="client-fields">Datos del cliente (opcional)</button><div id="client-fields" class="client-fields" hidden>
-            <label for="client-name">Cliente o empresa<input id="client-name" type="text" maxlength="120" autocomplete="organization"></label>
-            <label for="client-phone">Teléfono<input id="client-phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+56 9 1234 5678"></label>
-            <label for="client-email">Correo<input id="client-email" type="email" maxlength="254" autocomplete="email" placeholder="nombre@ejemplo.cl"></label>
-            <small>Opcionales; se guardan solo al pulsar Guardar. Teléfono como texto.</small>
-          </div></div></div>
-          <p class="hint wide work-help" id="work-help">Opcionales vacíos = cero. Regalo no es venta; cobro familiar sin definir.</p></div>
-        </section>
-        <section aria-labelledby="material-heading"><div class="fields"><div class="material-start"><div class="section-head"><span>02 / Material</span><h2 id="material-heading">Bobina y consumo</h2></div>
-          <label class="wide" for="spoolId">Bobina de prueba</label><div class="spool-picker calculator-spool-picker"><select id="spoolId" name="spoolId" aria-describedby="spool-info"></select></div></div>
-          <p class="hint wide" id="spool-info" aria-live="polite"></p>
-          <p class="error wide" id="purchase-catalog-error" role="status" hidden>Las compras de prueba no se pueden leer; no se modificaron sus datos. <a href="./purchases.html">Revisar compras</a></p>
-          <label class="wide" for="grams">Gramos consumidos · g<input id="grams" name="grams" type="number" inputmode="decimal" min="0" step="any" required value="74" aria-describedby="grams-note"></label><small class="grams-help" id="grams-note">Incluye soportes, purga y desperdicio estimado.</small></div>
-        </section>
-        </div>
-        <section aria-labelledby="machine-heading"><div class="section-head"><span>03 / Producción</span><h2 id="machine-heading">Tiempo y energía</h2></div>
-          <div class="fields"><div class="row-pair time-pair"><label for="hours">Horas<input id="hours" name="hours" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="3"></label>
-          <label for="minutes">Minutos · 0–59<input id="minutes" name="minutes" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="0" value="25"></label></div>
-          <label class="wide" for="printerProfile">Impresora instalada<select id="printerProfile" name="printerProfile" aria-describedby="profile-note"></select></label><small id="profile-note" class="printer-help">Selecciona otra impresora para esta copia o <a href="./settings.html">configura una impresora</a>.</small>
-          <span id="printer-name-current" hidden></span>
-          <input id="watts" name="watts" type="hidden" value="210"><input id="electricityPricePerKwh" name="electricityPricePerKwh" type="hidden" value="215"></div>
-          <div id="reference-expenses" class="fields reference-fields"><input id="replacementCost" name="replacementCost" type="hidden" value="220000"><input id="replacementLifetimeHours" name="replacementLifetimeHours" type="hidden" value="4320">
-            <label class="wide" for="errorPercent">Imprevistos · % de material, electricidad y desgaste<input id="errorPercent" name="errorPercent" type="number" inputmode="decimal" min="0" step="any" value="5"></label></div>
-          <!-- Retain historical component values without exposing obsolete draft controls. -->
-          <div id="legacy-depreciation" hidden><input id="depreciationPerHour" name="depreciationPerHour" type="hidden" value=""></div>
-          <input id="maintenancePerHour" name="maintenancePerHour" type="hidden" value="">
-          <input id="laborMinutes" name="laborMinutes" type="hidden" value="">
-          <input id="laborRatePerHour" name="laborRatePerHour" type="hidden" value="">
-          <div class="fields detail-fields production-extras">
-            <label class="wide" for="extraProductionCost">Otros costos de producción · CLP<input id="extraProductionCost" name="extraProductionCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+
+        <section aria-labelledby="work-heading">
+          <div class="section-head"><span>01</span><h2 id="work-heading">Trabajo</h2></div>
+          <div class="section-body">
+            <div class="fields">
+              <label class="wide" for="title">Nombre del trabajo<input id="title" name="title" type="text" maxlength="120" required value="Soporte de escritorio · ejemplo"></label>
+              <div class="row-pair purpose-pair"><label for="purpose">Propósito<select id="purpose" name="purpose" aria-describedby="work-help"><option value="sale">Venta</option><option value="internal">Uso interno / personal</option><option value="gift">Regalo</option></select></label>
+              <div id="client-details" class="client-details"><button id="client-toggle" type="button" aria-expanded="false" aria-controls="client-fields">Datos del cliente (opcional)</button><div id="client-fields" class="client-fields" hidden>
+                <label for="client-name">Cliente o empresa<input id="client-name" type="text" maxlength="120" autocomplete="organization"></label>
+                <label for="client-phone">Teléfono<input id="client-phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+56 9 1234 5678"></label>
+                <label for="client-email">Correo<input id="client-email" type="email" maxlength="254" autocomplete="email" placeholder="nombre@ejemplo.cl"></label>
+                <small>Opcionales; se guardan solo al pulsar Guardar. Teléfono como texto.</small>
+              </div></div></div>
+              <p class="hint wide work-help" id="work-help">Opcionales vacíos = cero. Regalo no es venta; cobro familiar sin definir.</p>
+            </div>
           </div>
         </section>
-        <fieldset id="commercial"><legend>04 / Precio de venta</legend><p class="hint commercial-help" id="commercial-help">Multiplicador del costo, no margen. En el cálculo anterior se usa ganancia sobre costo (%). Descuento y recargo porcentuales se calculan por separado sobre el precio base.</p>
-          <div class="fields"><label class="wide" id="reference-multiplier" for="multiplierPreset">Multiplicador de venta<select id="multiplierPreset" name="multiplierPreset" aria-describedby="commercial-help"><option value="2">×2</option><option value="2.5">×2.5</option><option value="3">×3</option><option value="3.5">×3.5</option><option value="4">×4</option><option value="5">×5</option><option value="custom">Personalizado</option></select></label>
-          <label class="wide" id="custom-multiplier" for="customMultiplier" hidden>Multiplicador personalizado<input id="customMultiplier" name="customMultiplier" type="number" inputmode="decimal" min="0.001" step="any" value="2"></label>
-          <label class="wide" id="legacy-markup" for="markupPercent">Ganancia sobre costo · %<input id="markupPercent" name="markupPercent" type="number" inputmode="decimal" min="0" step="any" value="35"></label>
-          <div class="row-pair discount-pair"><label for="discountType">Descuento · tipo<select id="discountType" name="discountType" aria-describedby="commercial-help"><option value="percent">Porcentaje (%)</option><option value="amount">Monto (CLP)</option></select></label>
-          <label for="discountValue">Descuento · valor<input id="discountValue" name="discountValue" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label></div>
-          <div class="row-pair surcharge-pair"><label for="surchargeType">Recargo · tipo<select id="surchargeType" name="surchargeType" aria-describedby="commercial-help"><option value="percent">Porcentaje (%)</option><option value="amount">Monto (CLP)</option></select></label>
-          <label for="surchargeValue">Recargo · valor<input id="surchargeValue" name="surchargeValue" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label></div></div>
-        </fieldset>
-        <p id="internal-note" class="hint" hidden>Uso interno: sin precio de venta, ganancia ni ajustes comerciales. Los valores comerciales se reinician al cambiar de propósito.</p>
-        <p id="form-error" class="error" role="alert" hidden></p>
-        <button id="save" class="primary" type="submit">Guardar cálculo de prueba</button><p id="feedback" role="status" aria-live="polite"></p>
+
+        <section aria-labelledby="material-heading">
+          <div class="section-head"><span>02</span><h2 id="material-heading">Material</h2><span class="section-amount" id="amount-material" aria-describedby="material-heading"></span></div>
+          <div class="section-body">
+            <div class="fields">
+              <div class="material-start">
+                <label class="wide" for="spoolId">Bobina de prueba</label><div class="spool-picker calculator-spool-picker"><select id="spoolId" name="spoolId" aria-describedby="spool-info"></select></div>
+              </div>
+              <label class="wide" for="grams">Gramos consumidos · g<input id="grams" name="grams" type="number" inputmode="decimal" min="0" step="any" required value="74" aria-describedby="grams-note"></label>
+              <small class="grams-help wide" id="grams-note">Incluye soportes, purga y desperdicio estimado.</small>
+              <!-- A job may use up to four filaments. Row 1 is the pair above; rows 2 to 4 are the
+                   indexed fields the server accepts, each picking its bobina from the same
+                   catálogo, so no price or weight is ever typed by hand. -->
+              <div class="fields filament-row wide" id="filament-row-2" hidden>
+                <label for="filamentSpoolId2">Bobina del filamento 2<select id="filamentSpoolId2" name="filamentSpoolId2" aria-describedby="grams-note"></select></label>
+                <label for="filamentGrams2">Gramos del filamento 2 · g<input id="filamentGrams2" name="filamentGrams2" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="grams-note"></label>
+                <button class="secondary-action wide" type="button" data-remove-filament="2">Quitar filamento 2</button>
+              </div>
+              <div class="fields filament-row wide" id="filament-row-3" hidden>
+                <label for="filamentSpoolId3">Bobina del filamento 3<select id="filamentSpoolId3" name="filamentSpoolId3" aria-describedby="grams-note"></select></label>
+                <label for="filamentGrams3">Gramos del filamento 3 · g<input id="filamentGrams3" name="filamentGrams3" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="grams-note"></label>
+                <button class="secondary-action wide" type="button" data-remove-filament="3">Quitar filamento 3</button>
+              </div>
+              <div class="fields filament-row wide" id="filament-row-4" hidden>
+                <label for="filamentSpoolId4">Bobina del filamento 4<select id="filamentSpoolId4" name="filamentSpoolId4" aria-describedby="grams-note"></select></label>
+                <label for="filamentGrams4">Gramos del filamento 4 · g<input id="filamentGrams4" name="filamentGrams4" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="grams-note"></label>
+                <button class="secondary-action wide" type="button" data-remove-filament="4">Quitar filamento 4</button>
+              </div>
+              <button id="add-filament" class="secondary-action wide" type="button">+ Agregar filamento</button>
+              <p class="hint wide" id="spool-info" aria-live="polite"></p>
+              <p class="error wide" id="purchase-catalog-error" role="status" hidden>Las compras de prueba no se pueden leer; no se modificaron sus datos. <a href="./purchases.html">Revisar compras</a></p>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="machine-heading">
+          <div class="section-head"><span>03</span><h2 id="machine-heading">Producción</h2><span class="section-amount" id="amount-production" aria-describedby="machine-heading"></span></div>
+          <div class="section-body">
+            <div class="fields">
+              <div class="row-pair time-pair"><label for="hours">Horas<input id="hours" name="hours" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="3"></label>
+              <label for="minutes">Minutos · 0–59<input id="minutes" name="minutes" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="0" value="25"></label></div>
+              <label class="wide" for="printerProfile">Impresora instalada<select id="printerProfile" name="printerProfile" aria-describedby="profile-note"></select></label><small id="profile-note" class="printer-help wide">Selecciona otra impresora para esta copia o <a href="./settings.html">configura una impresora</a>.</small>
+              <span id="printer-name-current" hidden></span>
+              <input id="watts" name="watts" type="hidden" value="210"><input id="electricityPricePerKwh" name="electricityPricePerKwh" type="hidden" value="215">
+            </div>
+            <div id="reference-expenses" class="fields reference-fields"><input id="replacementCost" name="replacementCost" type="hidden" value="220000"><input id="replacementLifetimeHours" name="replacementLifetimeHours" type="hidden" value="4320">
+              <label class="wide" for="errorPercent">Imprevistos · % de material, electricidad y desgaste<input id="errorPercent" name="errorPercent" type="number" inputmode="decimal" min="0" step="any" value="5"></label></div>
+            <!-- Retain historical component values without exposing obsolete draft controls. -->
+            <div id="legacy-depreciation" hidden><input id="depreciationPerHour" name="depreciationPerHour" type="hidden" value=""></div>
+            <input id="maintenancePerHour" name="maintenancePerHour" type="hidden" value="">
+            <input id="laborMinutes" name="laborMinutes" type="hidden" value="">
+            <input id="laborRatePerHour" name="laborRatePerHour" type="hidden" value="">
+            <div class="fields detail-fields production-extras">
+              <label class="wide" for="extraProductionCost">Otros costos de producción · CLP<input id="extraProductionCost" name="extraProductionCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+            </div>
+          </div>
+        </section>
+
+        <section id="workmanship-section" aria-labelledby="workmanship-heading">
+          <div class="section-head"><span>04</span><h2 id="workmanship-heading">Mano de obra</h2><span class="section-amount" id="amount-workmanship"></span></div>
+          <div class="section-body">
+            <div class="fields">
+              <!-- Whole CLP and whole minutes: decimals would store an amount that differs
+                   from the displayed one, because the server rounds exact numerics. -->
+              <div class="row-pair rate-pair"><label for="workmanshipRatePerHour">Tarifa por hora · CLP<input id="workmanshipRatePerHour" name="workmanshipRatePerHour" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-describedby="workmanship-help"></label>
+              <label for="workmanshipUnit">Unidad del tiempo<select id="workmanshipUnit" name="workmanshipUnit"><option value="minutes">Minutos</option><option value="hours">Horas</option></select></label></div>
+              <div class="row-pair workmanship-pair"><label for="postProcessingMinutes"><span class="time-label" data-time-label="Post-procesado">Post-procesado · min</span><input id="postProcessingMinutes" name="postProcessingMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+              <label for="packagingMinutes"><span class="time-label" data-time-label="Empaque">Empaque · min</span><input id="packagingMinutes" name="packagingMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label></div>
+              <label class="wide" for="customerSupportMinutes"><span class="time-label" data-time-label="Atención al cliente">Atención al cliente · min</span><input id="customerSupportMinutes" name="customerSupportMinutes" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+              <p class="hint wide" id="workmanship-help">Tu tiempo alrededor de la impresión. Sin tarifa por hora no se cobra: queda en cero. En horas se redondea al minuto.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="shipping-section" aria-labelledby="shipping-heading">
+          <div class="section-head"><span>05</span><h2 id="shipping-heading">Envío y empaque</h2><span class="section-amount" id="amount-shipping"></span></div>
+          <div class="section-body">
+            <div class="fields">
+              <!-- Whole CLP: a decimal would store an amount that differs from the displayed
+                   one, because the server rounds exact numerics and the browser binary floats. -->
+              <div class="row-pair shipping-pair"><label for="packagingCost">Caja y empaque · CLP<input id="packagingCost" name="packagingCost" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-describedby="shipping-help"></label>
+              <label for="shippingCost">Costo de envío · CLP<input id="shippingCost" name="shippingCost" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label></div>
+              <label class="wide" for="shippingPayer">¿Quién paga el envío?<select id="shippingPayer" name="shippingPayer" aria-describedby="shipping-help"><option value="reference">Solo referencia</option><option value="client">Lo paga el cliente</option></select></label>
+              <p class="hint wide" id="shipping-help">El empaque siempre es costo tuyo y el multiplicador lo cubre. El envío nunca es costo ni lleva multiplicador: con «Solo referencia» no entra en ningún total.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="commercial-section" aria-labelledby="commercial-heading">
+          <div class="section-head"><span>06</span><h2 id="commercial-heading">Precio de venta</h2></div>
+          <div class="section-body">
+            <fieldset id="commercial"><legend>Precio de venta</legend><p class="hint commercial-help" id="commercial-help">Multiplicador del costo, no margen. En el cálculo anterior se usa ganancia sobre costo (%). Descuento y recargo porcentuales se calculan por separado sobre el precio base.</p>
+              <div class="fields"><label class="wide" id="reference-multiplier" for="multiplierPreset">Multiplicador de venta<select id="multiplierPreset" name="multiplierPreset" aria-describedby="commercial-help"><option value="2">×2</option><option value="2.5">×2.5</option><option value="3">×3</option><option value="3.5">×3.5</option><option value="4">×4</option><option value="5">×5</option><option value="custom">Personalizado</option></select></label>
+              <label class="wide" id="custom-multiplier" for="customMultiplier" hidden>Multiplicador personalizado<input id="customMultiplier" name="customMultiplier" type="number" inputmode="decimal" min="0.001" step="any" value="2"></label>
+              <label class="wide" id="legacy-markup" for="markupPercent">Ganancia sobre costo · %<input id="markupPercent" name="markupPercent" type="number" inputmode="decimal" min="0" step="any" value="35"></label>
+              <div class="row-pair discount-pair"><label for="discountType">Descuento · tipo<select id="discountType" name="discountType" aria-describedby="commercial-help"><option value="percent">Porcentaje (%)</option><option value="amount">Monto (CLP)</option></select></label>
+              <label for="discountValue">Descuento · valor<input id="discountValue" name="discountValue" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label></div>
+              <div class="row-pair surcharge-pair"><label for="surchargeType">Recargo · tipo<select id="surchargeType" name="surchargeType" aria-describedby="commercial-help"><option value="percent">Porcentaje (%)</option><option value="amount">Monto (CLP)</option></select></label>
+              <label for="surchargeValue">Recargo · valor<input id="surchargeValue" name="surchargeValue" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label></div></div>
+            </fieldset>
+          </div>
+        </section>
+
+        <div class="form-close">
+          <p id="internal-note" class="hint" hidden>Uso interno: sin precio de venta, ganancia ni ajustes comerciales. Los valores comerciales se reinician al cambiar de propósito.</p>
+          <p id="form-error" class="error" role="alert" hidden></p>
+          <button id="save" class="primary" type="submit">Guardar cálculo de prueba</button>
+          <button id="print-quote" class="secondary-action" type="button">Descargar cotización PDF</button>
+          <p id="feedback" role="status" aria-live="polite"></p>
+        </div>
       </form>
       <aside class="result" aria-labelledby="result-heading"><div class="result-head"><span>ESTIMACIÓN EN VIVO</span><h2 id="result-heading">Resumen del cálculo</h2></div>
         <div id="result-content" aria-live="polite"></div><p class="hint">Valores estimados en CLP. No incluye IVA ni representa venta realizada o consumo real.</p>

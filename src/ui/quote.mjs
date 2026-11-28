@@ -17,7 +17,24 @@ const fields = {
   laborMinutes: ['Tiempo de trabajo', 0], laborRatePerHour: ['Tarifa de trabajo', 0],
   extraProductionCost: ['Otros costos de producción', 0], markupPercent: ['Ganancia sobre costo', 0],
   discountValue: ['Descuento', 0], surchargeValue: ['Recargo', 0],
+  postProcessingMinutes: ['Post-procesado', 0], packagingMinutes: ['Empaque', 0],
+  customerSupportMinutes: ['Atención al cliente', 0], workmanshipRatePerHour: ['Tarifa por hora', 0],
+  packagingCost: ['Caja y empaque', 0], shippingCost: ['Costo de envío', 0],
 };
+
+// Current itemised human time. The legacy integer calculator never knew these.
+const workmanshipFields = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes', 'workmanshipRatePerHour'];
+
+// Packaging is a seller cost; shipping only ever reaches what the client pays. Legacy never knew either.
+const shippingFields = ['packagingCost', 'shippingCost'];
+
+// Multi-filament rows in a flat FormData. Row 1 is the existing `spoolId`/`grams` pair; rows 2 to 4 are
+// the indexed fields `filamentSpoolId{n}`/`filamentGrams{n}`, the spool resolved against the same catalog
+// `spoolId` uses. The domain list repeats row 1, so it is rebuilt from the already validated numbers
+// instead of a separate field: the two can then never disagree. Reference mode only; legacy never knew them.
+export const FILAMENT_LIMIT = 4;
+export const filamentFields = Array.from({ length: FILAMENT_LIMIT - 1 },
+  (_unused, offset) => [`filamentSpoolId${offset + 2}`, `filamentGrams${offset + 2}`]).flat();
 
 // Optional catalog accepts validated purchased spools alongside demos; omitted calls retain legacy behavior.
 export function evaluate(form, catalog = demoSpools) {
@@ -29,6 +46,8 @@ export function evaluate(form, catalog = demoSpools) {
   const reference = form.calculationMode === 'reference';
   if (form.calculationMode !== undefined && !['legacy', 'reference'].includes(form.calculationMode)) return invalid('Selecciona un método de cálculo válido.', 'calculationMode');
   const numbers = {};
+  let shippingPayer = 'reference';
+  let filaments = null;
   for (const [key, [label, min]] of Object.entries(fields)) {
     if ((form.purpose !== 'sale' || reference) && key === 'markupPercent') continue;
     if (form.purpose === 'internal' && !reference && ['discountValue', 'surchargeValue'].includes(key)) continue;
@@ -65,6 +84,46 @@ export function evaluate(form, catalog = demoSpools) {
       if (raw === undefined || String(raw).trim() === '' || !Number.isFinite(Number(raw)) || Number(raw) <= 0) return invalid('El multiplicador debe ser un número mayor que cero.', selected === 'custom' ? 'customMultiplier' : 'multiplierPreset');
       numbers.multiplier = Number(raw);
     }
+    // The unit only changes how the three times are typed. Whole minutes reach the domain and
+    // the server either way, so the stored amount never depends on the selected unit.
+    const unit = form.workmanshipUnit;
+    if (unit !== undefined && String(unit) !== '' && !['minutes', 'hours'].includes(unit)) {
+      return invalid('Selecciona minutos u horas para el tiempo de trabajo.', 'workmanshipUnit');
+    }
+    if (unit === 'hours') {
+      for (const key of ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']) {
+        numbers[key] = Math.round(numbers[key] * 60);
+      }
+    }
+    // An absent list leaves the single-spool path untouched, so a record saved before it keeps its shape.
+    const extra = [];
+    for (let index = 2; index <= FILAMENT_LIMIT; index += 1) {
+      const spoolKey = `filamentSpoolId${index}`;
+      const gramsKey = `filamentGrams${index}`;
+      const chosen = form[spoolKey] === undefined ? '' : String(form[spoolKey]).trim();
+      const rawGrams = form[gramsKey] === undefined ? '' : String(form[gramsKey]).trim();
+      // A removed row leaves both fields empty and is skipped, so the rows need not be contiguous.
+      if (chosen === '' && rawGrams === '') continue;
+      const spool = catalog.find((candidate) => candidate.id === chosen);
+      if (!spool || !Number.isFinite(Number(spool.purchasePrice)) || Number(spool.purchasePrice) < 0 ||
+          !Number.isFinite(Number(spool.netWeightGrams)) || Number(spool.netWeightGrams) <= 0) {
+        return invalid(`Selecciona una bobina para el filamento ${index}.`, spoolKey);
+      }
+      const extraGrams = rawGrams === '' ? 0 : Number(rawGrams);
+      if (!Number.isFinite(extraGrams) || extraGrams < 0) {
+        return invalid(`Gramos del filamento ${index} debe ser un número no negativo.`, gramsKey);
+      }
+      extra.push({ purchasePrice: Number(spool.purchasePrice), netWeightGrams: Number(spool.netWeightGrams), grams: extraGrams });
+    }
+    if (extra.length > 0) {
+      filaments = [{ purchasePrice: numbers.purchasePrice, netWeightGrams: numbers.netWeightGrams, grams: numbers.grams }, ...extra];
+    }
+    // Exactly two modes; `Lo absorbo yo` was dropped because it collapsed onto `client` (Log L14).
+    const payer = form.shippingPayer;
+    if (payer !== undefined && String(payer) !== '') {
+      if (!['reference', 'client'].includes(payer)) return invalid('Selecciona quién paga el envío.', 'shippingPayer');
+      shippingPayer = payer;
+    }
   }
   if (!Number.isSafeInteger(numbers.hours)) return invalid('Las horas deben ser un entero no negativo.', 'hours');
   if (!Number.isInteger(numbers.minutes) || numbers.minutes > 59) return invalid('Los minutos deben estar entre 0 y 59.', 'minutes');
@@ -84,6 +143,9 @@ export function evaluate(form, catalog = demoSpools) {
     ...(reference ? {
       replacementCost: numbers.replacementCost, replacementLifetimeHours: numbers.replacementLifetimeHours,
       errorPercent: numbers.errorPercent, ...(form.purpose === 'sale' ? { multiplier: numbers.multiplier } : {}),
+      ...Object.fromEntries(workmanshipFields.map((key) => [key, numbers[key]])),
+      ...Object.fromEntries(shippingFields.map((key) => [key, numbers[key]])), shippingPayer,
+      ...(filaments === null ? {} : { filaments }),
     } : { markupPercent: form.purpose === 'sale' ? numbers.markupPercent : 0 }),
   };
   if (form.purpose === 'sale') {

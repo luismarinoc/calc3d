@@ -1,4 +1,4 @@
-import { evaluate } from './ui/quote.mjs';
+import { evaluate, FILAMENT_LIMIT, filamentFields } from './ui/quote.mjs';
 import { createRemoteRepositories } from './data/supabase.mjs';
 import { protectPage } from './auth/protected-page.mjs';
 import { buildSpoolCatalog } from './ui/spool-catalog.mjs';
@@ -136,7 +136,8 @@ function setSpool() {
 function values() {
   const data = Object.fromEntries([...new FormData(form).entries()]);
   if (data.calculationMode !== 'reference') {
-    for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier']) delete data[name];
+    for (const name of ['replacementCost', 'replacementLifetimeHours', 'errorPercent', 'multiplierPreset', 'customMultiplier',
+      ...workmanshipFields, ...shippingFields, ...filamentFields]) delete data[name];
   }
   const spool = selectedSpool(catalog, data.spoolId, pinnedSpool);
   if (spool) {
@@ -150,16 +151,238 @@ function values() {
   }
   return data;
 }
-function row(parent, label, amount, presentation = '') {
+function row(parent, label, amount, presentation = '', share = null) {
   const line = document.createElement('div');
   line.className = `result-row${presentation ? ` ${presentation}` : ''}`;
   const name = document.createElement('span');
   name.textContent = label;
+  line.append(name);
+  // A cost states its weight as a number as well as a bar: the share must never be
+  // readable from width or colour alone.
+  if (share !== null) {
+    const portion = document.createElement('span');
+    portion.className = 'share';
+    portion.textContent = `${share}%`;
+    line.style.setProperty('--share', String(share));
+    line.append(portion);
+  }
   const value = document.createElement('strong');
   value.textContent = currency.format(amount);
-  line.append(name, value);
+  line.append(value);
   parent.append(line);
 }
+/**
+ * Whole percentages that add up to exactly 100, by giving the leftover points to the
+ * largest remainders. Rounding each share on its own would show 99% or 101% of a total.
+ */
+function costShares(entries, total) {
+  const portions = new Map(entries.map(([key]) => [key, 0]));
+  if (!(total > 0)) return portions;
+  const exact = entries.map(([key, value]) => [key, value / total * 100]);
+  for (const [key, value] of exact) portions.set(key, Math.floor(value));
+  let left = 100 - [...portions.values()].reduce((sum, value) => sum + value, 0);
+  const byRemainder = exact
+    .map(([key, value], index) => ({ key, remainder: value - Math.floor(value), index }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { key } of byRemainder) {
+    if (left <= 0) break;
+    portions.set(key, portions.get(key) + 1);
+    left -= 1;
+  }
+  return portions;
+}
+// Current costs the legacy calculator never had. A legacy copy must neither show them
+// nor inherit them from the draft it replaces.
+const workmanshipInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes', 'workmanshipRatePerHour'];
+const workmanshipFields = [...workmanshipInputs, 'workmanshipUnit'];
+function clearWorkmanship() {
+  for (const name of workmanshipInputs) {
+    const field = form.elements.namedItem(name);
+    if (field) field.value = '';
+  }
+  const unit = form.elements.namedItem('workmanshipUnit');
+  if (unit) unit.value = 'minutes';
+  showTimeUnit();
+}
+// Packaging and shipping are current costs too: the legacy calculation discards them on save,
+// so a legacy copy must neither show them nor inherit them from the draft it replaces.
+const shippingInputs = ['packagingCost', 'shippingCost'];
+const shippingFields = [...shippingInputs, 'shippingPayer'];
+function clearShipping() {
+  for (const name of shippingInputs) {
+    const field = form.elements.namedItem(name);
+    if (field) field.value = '';
+  }
+  const payer = form.elements.namedItem('shippingPayer');
+  if (payer) payer.value = 'reference';
+}
+/**
+ * A job may consume up to four filaments. Row 1 is the existing `spoolId`/`grams` pair;
+ * rows 2 to 4 are the indexed fields the server accepts, each picking its bobina from the
+ * same catalog, so a price or a weight is never typed by hand. A row is offered exactly
+ * when it holds something: a cleared row is a removed row, and no separate state can ever
+ * disagree with the form. The legacy calculation never knew them, so `values()` drops them
+ * and the rows stay out of a legacy copy.
+ */
+const filamentIndexes = Array.from({ length: FILAMENT_LIMIT - 1 }, (_unused, offset) => offset + 2);
+const filamentControls = (index) => ({
+  row: document.querySelector(`#filament-row-${index}`),
+  spool: form.elements.namedItem(`filamentSpoolId${index}`),
+  grams: form.elements.namedItem(`filamentGrams${index}`),
+});
+const filamentFilled = (index) => {
+  const { spool, grams } = filamentControls(index);
+  return (spool?.value ?? '') !== '' || (grams?.value ?? '') !== '';
+};
+function selectFilamentSpool(index, value) {
+  const { spool } = filamentControls(index);
+  if (!spool) return;
+  // Keep a bobina that left the catalog explicit instead of silently dropping its filament.
+  if (value !== '' && ![...spool.options].some((option) => option.value === value)) {
+    spool.add(new Option(`Bobina no disponible · ${value}`, value));
+  }
+  spool.value = value;
+}
+/** The extra rows read the same catalog as `spoolId`, in the same display order. */
+function refreshFilamentOptions() {
+  for (const index of filamentIndexes) {
+    const { spool } = filamentControls(index);
+    if (!spool) continue;
+    const chosen = spool.value;
+    spool.replaceChildren();
+    spool.add(new Option('Sin bobina adicional', ''));
+    for (const item of orderSpoolsForDisplay(catalog)) spool.add(new Option(item.label, item.id));
+    spool.value = [...spool.options].some((option) => option.value === chosen) ? chosen : '';
+  }
+}
+function syncFilamentRows() {
+  const reference = form.elements.namedItem('calculationMode').value === 'reference';
+  let used = 0;
+  for (const index of filamentIndexes) {
+    const filled = filamentFilled(index);
+    if (filled) used += 1;
+    const { row } = filamentControls(index);
+    if (row) row.hidden = !reference || !filled;
+  }
+  // Four is the ceiling the server enforces, and an empty catalog has nothing to offer.
+  document.querySelector('#add-filament').hidden = !reference || !catalog.length || used >= filamentIndexes.length;
+}
+function clearFilaments() {
+  for (const index of filamentIndexes) {
+    const { spool, grams } = filamentControls(index);
+    if (spool) spool.value = '';
+    if (grams) grams.value = '';
+  }
+}
+function addFilament() {
+  const next = filamentIndexes.find((index) => !filamentFilled(index));
+  if (next === undefined || !catalog.length) return;
+  // The first catalog identity, as row 1 uses: a row never takes its price from display order.
+  selectFilamentSpool(next, catalog[0].id);
+  syncFilamentRows();
+  render();
+}
+function removeFilament(index) {
+  // The rows below move up, so what is left always reads as a contiguous list.
+  const remaining = filamentIndexes.filter((position) => position !== index && filamentFilled(position))
+    .map((position) => {
+      const { spool, grams } = filamentControls(position);
+      return { spool: spool?.value ?? '', grams: grams?.value ?? '' };
+    });
+  clearFilaments();
+  for (const [offset, value] of remaining.entries()) {
+    const target = filamentIndexes[offset];
+    selectFilamentSpool(target, value.spool);
+    const { grams } = filamentControls(target);
+    if (grams) grams.value = value.grams;
+  }
+  syncFilamentRows();
+  render();
+}
+document.querySelector('#add-filament').addEventListener('click', addFilament);
+for (const button of document.querySelectorAll('[data-remove-filament]')) {
+  button.addEventListener('click', () => removeFilament(Number(button.dataset.removeFilament)));
+}
+const timeInputs = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes'];
+let timeUnit = 'minutes';
+/**
+ * The selector changes how the three times are expressed, never how long they are: switching
+ * unit converts what is on screen, so the cost does not move. Minutes always reach the domain.
+ */
+function showTimeUnit({ convert = false } = {}) {
+  const hours = form.elements.namedItem('workmanshipUnit')?.value === 'hours';
+  const unit = hours ? 'hours' : 'minutes';
+  if (convert && unit !== timeUnit) {
+    for (const name of timeInputs) {
+      const field = form.elements.namedItem(name);
+      const value = Number(field?.value);
+      if (!field || field.value === '' || !Number.isFinite(value)) continue;
+      field.value = String(hours ? Math.round(value / 60 * 100) / 100 : Math.round(value * 60));
+    }
+  }
+  timeUnit = unit;
+  for (const label of document.querySelectorAll('.time-label')) {
+    label.textContent = `${label.dataset.timeLabel} · ${hours ? 'hrs' : 'min'}`;
+  }
+  for (const name of timeInputs) {
+    const field = form.elements.namedItem(name);
+    if (field) field.step = hours ? '0.25' : '1';
+  }
+}
+
+/** The workbench shows each block's weight next to its name while editing. */
+function sectionAmount(id, amount, caption = '') {
+  const target = document.querySelector(id);
+  if (!target) return;
+  target.replaceChildren();
+  if (amount === null) return;
+  target.append(currency.format(amount));
+  if (caption) {
+    const note = document.createElement('small');
+    note.textContent = caption;
+    target.append(note);
+  }
+}
+function showSectionAmounts(result) {
+  if (!result) {
+    sectionAmount('#amount-material', null);
+    sectionAmount('#amount-production', null);
+    sectionAmount('#amount-workmanship', null);
+    sectionAmount('#amount-shipping', null);
+    return;
+  }
+  const grams = Number(form.elements.namedItem('grams').value);
+  // A job can weigh more than its first row: the subtotal is the whole material and the
+  // caption the whole weight, with the number of colours only when there is more than one.
+  const weight = Number.isFinite(result.filamentGrams) ? result.filamentGrams : grams;
+  const colours = (current?.input?.filaments ?? []).filter((entry) => entry.grams > 0).length;
+  sectionAmount('#amount-material', result.breakdown.material,
+    Number.isFinite(weight) ? `${weight} g${colours > 1 ? ` · ${colours} colores` : ''}` : '');
+  const production = result.breakdown.electricity + result.breakdown.wear + result.breakdown.allowance + result.breakdown.extras;
+  const hours = Number(form.elements.namedItem('hours').value) || 0;
+  const minutes = Number(form.elements.namedItem('minutes').value) || 0;
+  sectionAmount('#amount-production', production, `${hours} h ${minutes} min`);
+  const worked = ['postProcessingMinutes', 'packagingMinutes', 'customerSupportMinutes']
+    .reduce((sum, name) => sum + (Number(form.elements.namedItem(name)?.value) || 0), 0);
+  const inHours = form.elements.namedItem('workmanshipUnit')?.value === 'hours';
+  sectionAmount('#amount-workmanship', result.breakdown.workmanship ?? 0, `${worked} ${inHours ? 'hrs' : 'min'}`);
+  // The subtotal is the packaging, the only part of this section that is actually a cost.
+  sectionAmount('#amount-shipping', result.breakdown.packaging ?? 0, result.shippingAmount > 0 ? 'envío aparte' : '');
+}
+/**
+ * The browser's own print-to-PDF is what produces the file, so the printed sheet has to
+ * carry the quotation's identity: the page around it is hidden by the print stylesheet.
+ */
+function showPrintHeader() {
+  document.querySelector('#print-title').textContent = form.elements.namedItem('title').value.trim();
+  const client = Object.values(clientValues()).filter(Boolean).join(' · ');
+  document.querySelector('#print-client').textContent = client;
+  document.querySelector('#print-date').textContent = `Cotización estimada · ${new Date().toLocaleDateString('es-CL')}`;
+}
+document.querySelector('#print-quote').addEventListener('click', () => {
+  showPrintHeader();
+  window.print();
+});
 function canSaveSpool() {
   return catalog.some(item => item.id === spoolSelect.value) ||
     (pinnedSpool?.id === spoolSelect.value && pinnedSpool.id.startsWith('demo-'));
@@ -185,15 +408,36 @@ function render() {
     placeholder.className = 'empty';
     placeholder.textContent = 'Corrige los datos para ver un cálculo actualizado.';
     content.append(placeholder);
+    showSectionAmounts(null);
+    // Nothing to put on paper while the numbers are not usable.
+    document.querySelector('#print-quote').disabled = true;
     return;
   }
   const result = current.result;
-  const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', extras: 'Otros costos' };
+  showSectionAmounts(result);
+  document.querySelector('#print-quote').disabled = false;
+  showPrintHeader();
+  const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', packaging: 'Empaque', extras: 'Otros costos' };
   const historicalCosts = result.breakdown.maintenance + result.breakdown.labor;
+  // Build the listed costs first, in breakdown order, so their shares can be shared out
+  // across exactly the rows that will be drawn.
+  const listed = [];
   for (const [key, value] of Object.entries(result.breakdown)) {
     if (key === 'maintenance') {
-      if (historicalCosts > 0) row(content, 'Costos históricos', historicalCosts);
-    } else if (key !== 'labor') row(content, labels[key], value);
+      if (historicalCosts > 0) listed.push(['historical', 'Costos históricos', historicalCosts]);
+      // Labour is only listed when it is actually charged; an unused rate adds no row.
+    } else if (key === 'workmanship' || key === 'packaging') {
+      // Packaging follows labour: an unused box is no cost, so it earns no row.
+      if (value > 0) listed.push([key, labels[key], value]);
+    } else if (key !== 'labor') listed.push([key, labels[key], value]);
+  }
+  const portions = costShares(listed.map(([key, , value]) => [key, value]), result.totalCost);
+  for (const [key, label, value] of listed) row(content, label, value, '', portions.get(key));
+  // Shipping is never a cost and never carries the multiplier: it is reported beside the
+  // costs, above the total it stays out of, and only when there is an amount to report.
+  if (result.shippingAmount > 0) {
+    const charged = result.shippingPaidByClient && result.clientTotal > 0;
+    row(content, charged ? 'Envío (lo paga el cliente)' : 'Envío (solo referencia)', result.shippingAmount, 'reference-row');
   }
   row(content, 'Costo total', result.totalCost, 'cost-total');
   if (current.input.purpose === 'internal') {
@@ -205,6 +449,8 @@ function render() {
     row(content, 'Descuento', result.discountAmount === 0 ? 0 : -result.discountAmount);
     row(content, 'Recargo', result.surchargeAmount);
     row(content, 'Precio final estimado', result.finalPrice, 'sale-total');
+    // The final price is the price of the work; the client total adds the shipping it carries.
+    if (result.clientTotal !== undefined) row(content, 'Total que paga el cliente', result.clientTotal, 'client-total');
     row(content, 'Ganancia estimada', result.commercialProfit);
   }
 }
@@ -245,6 +491,12 @@ function renderHistory() {
       const saved = await repositories.quotes.get(record.id);
       if (!saved || !accessible) return;
       setClient(saved.client);
+      // A record saved before workmanship, shipping or multi-filament existed must not
+      // inherit the draft's values: the loop below assigns only the keys the record has.
+      clearWorkmanship();
+      clearShipping();
+      clearFilaments();
+      // The copy's own unit relabels the fields; its numbers are already in that unit.
       for (const [name, value] of Object.entries(saved.form || {})) {
         const field = form.elements.namedItem(name);
         if (field && name !== 'printerProfile') field.value = value;
@@ -260,10 +512,13 @@ function renderHistory() {
         spoolSelect.append(missing);
         spoolSelect.value = savedSpoolId;
       }
+      // The loop cannot select a bobina the catalog no longer offers; restore it explicitly.
+      for (const index of filamentIndexes) selectFilamentSpool(index, String(saved.form?.[`filamentSpoolId${index}`] ?? ''));
       form.elements.namedItem('calculationMode').value = saved.form?.calculationMode === 'reference' ? 'reference' : 'legacy';
       document.querySelector('#legacy-notice').hidden = saved.form?.calculationMode === 'reference';
       spoolPicker.sync();
       describeSpool();
+      showTimeUnit();
       toggleMode();
       togglePurpose(false);
       render();
@@ -282,6 +537,10 @@ function toggleMode() {
   document.querySelector('#custom-multiplier').hidden = !reference || form.elements.namedItem('multiplierPreset').value !== 'custom';
   document.querySelector('#legacy-depreciation').hidden = reference;
   document.querySelector('#legacy-markup').hidden = reference;
+  // Never offer an input whose value the legacy calculation would silently discard.
+  document.querySelector('#workmanship-section').hidden = !reference;
+  document.querySelector('#shipping-section').hidden = !reference;
+  syncFilamentRows();
   render();
 }
 function togglePurpose(reset = true) {
@@ -310,6 +569,9 @@ form.addEventListener('change', (event) => {
     const printer = settings.snapshot()?.printers.find((item) => item.id === printerSelect.value);
     if (printer) applyPrinter(printer);
   }
+  if (event.target.name === 'workmanshipUnit') showTimeUnit({ convert: true });
+  // Choosing the empty bobina empties the row, so the list and the add control follow it.
+  if (filamentIndexes.some((index) => event.target.name === `filamentSpoolId${index}`)) syncFilamentRows();
   if (event.target.name === 'purpose') togglePurpose();
   if (event.target.name === 'multiplierPreset') toggleMode();
   render();
@@ -385,7 +647,8 @@ function clearAccount() {
   accessible = false; catalogRole = null; repositories = null; printerState = null; historyRecords = []; historyError = ''; settings.error = null;
   catalog = []; pinnedSpool = null; spoolSelect.replaceChildren(); spoolPicker.render([], true); printerSelect.replaceChildren(); pinnedPrinter = null;
   historicalCopy = false; document.querySelector('#printer-name-current').textContent = '';
-  setClient(); form.reset(); document.querySelector('#result-content').replaceChildren();
+  setClient(); form.reset(); clearFilaments(); refreshFilamentOptions(); syncFilamentRows();
+  document.querySelector('#result-content').replaceChildren(); showSectionAmounts(null);
   catalogError.hidden = true; catalogError.firstChild.textContent = '';
   document.querySelector('#history-list').replaceChildren();
   document.querySelector('#feedback').textContent = '';
@@ -409,6 +672,8 @@ await protectPage({ onClear: clearAccount, onReady: async ({ client, session, ac
     try { remembered = sessionStorage.getItem(`calc3d-spool-selection:${session.user.id}`); } catch { /* Optional selection memory. */ }
     if (catalog.some(item => item.id === `profile:${remembered}`)) spoolSelect.value = `profile:${remembered}`;
     spoolPicker.render(orderSpoolsForDisplay(catalog), false);
+    // The extra filament rows follow the same catalog, so they change with the account.
+    refreshFilamentOptions();
     catalogError.hidden = true; settings.error = null; accessible = true;
     initializeDraft(); renderHistory();
   } catch {

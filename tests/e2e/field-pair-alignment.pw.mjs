@@ -5,6 +5,32 @@ const pairs = [
   ['surchargeType', 'surchargeValue'],
 ];
 
+// The workbench form is intentionally tall, so the page height is no longer
+// budgeted. The requirement it replaces is that the summary panel stays inside
+// the viewport at 1280x800 even with the form scrolled to the bottom.
+async function summaryStaysVisible(page) {
+  const size = page.viewportSize();
+  const summary = page.locator('aside.result');
+  for (const position of ['top', 'bottom']) {
+    const target = await page.evaluate((place) => {
+      const top = place === 'bottom' ? document.documentElement.scrollHeight : 0;
+      window.scrollTo({ top, behavior: 'instant' });
+      return Math.max(0, Math.min(top, document.documentElement.scrollHeight - innerHeight));
+    }, position);
+    await page.waitForFunction(expected => Math.abs(scrollY - expected) <= 1, target);
+    await expect(summary, `summary visible at ${position}`).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#result-content')).toBeVisible();
+    await expect(page.locator('#result-content')).toBeInViewport();
+    const box = await summary.boundingBox();
+    expect(box.x, `summary left at ${position}`).toBeGreaterThanOrEqual(0);
+    expect(box.y, `summary top at ${position}`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `summary right at ${position}`).toBeLessThanOrEqual(size.width);
+    expect(box.y + box.height, `summary bottom at ${position}`).toBeLessThanOrEqual(size.height);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForFunction(() => scrollY === 0);
+}
+
 test('locally paired captions and controls align without shifting other groups', async ({ page }, info) => {
   await page.goto('/');
   // The authenticated catalog marks completion of async page initialization before measuring.
@@ -39,9 +65,13 @@ test('locally paired captions and controls align without shifting other groups',
   expect(discount.y).toBeGreaterThanOrEqual(custom.y + custom.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (info.project.name === 'chromium-desktop') {
-    await expect(page.locator('#extraProductionCost')).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('#save')).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(800);
+    // The form scrolls, so reachability replaces "already on screen": every
+    // control must still be fully reachable inside the viewport.
+    for (const id of ['extraProductionCost', 'save']) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });
+    }
+    await summaryStaysVisible(page);
     await page.screenshot({ path: info.outputPath('field-pairs.png') });
   }
 });

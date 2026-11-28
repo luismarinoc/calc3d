@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calc3D · Flujo por pasos</title>
+<style>
+:root{
+  --bg:#202321; --panel:#292d2a; --line:#454a45; --text:#f2f0e8; --muted:#b9beb8;
+  --accent:#dcb98c; --error:#ffd2c8; --control:#303531; --control-border:#666e65;
+  --notice:#30342f; --accent-text:#242824;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--text); padding-bottom:84px;
+  font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+a{color:var(--accent)}
+.topbar{display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:12px 24px; border-bottom:1px solid var(--line); font-size:13px}
+.topbar a{text-decoration:none}
+.topbar a:hover{text-decoration:underline}
+.brand{font-weight:700; font-size:16px; color:var(--text); margin-right:8px}
+.brand span{color:var(--accent)}
+.topbar .where{margin-left:auto; color:var(--muted)}
+.shell{max-width:1000px; margin:0 auto; padding:24px 24px 40px}
+.intro h1{font-size:21px; line-height:1.25; font-weight:700; margin:0 0 4px}
+.intro p{margin:0; color:var(--muted); font-size:13px}
+:focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:4px}
+
+/* Steps: a labelled list, not icon-only dots. */
+.steps{list-style:none; display:flex; flex-wrap:wrap; gap:4px; margin:20px 0 0; padding:0; border-bottom:1px solid var(--line)}
+.steps li{flex:1 1 120px; min-width:120px}
+.steps button{
+  width:100%; text-align:left; background:none; border:0; border-bottom:2px solid transparent;
+  color:var(--muted); font:inherit; font-size:12px; padding:10px 8px; min-height:48px; cursor:pointer;
+}
+.steps .n{display:block; font-size:11px; letter-spacing:.08em; text-transform:uppercase}
+.steps .t{display:block; font-size:13px; margin-top:2px}
+.steps .v{display:block; font-size:12px; margin-top:2px; font-variant-numeric:tabular-nums}
+.steps button[aria-current="step"]{color:var(--text); border-bottom-color:var(--accent)}
+.steps button[aria-current="step"] .t{font-weight:650}
+.steps .done .v{color:var(--accent)}
+.steps .todo .v{color:var(--muted)}
+.steps button:disabled{cursor:not-allowed; opacity:.6}
+
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:20px; margin-top:20px}
+.panel > h2{font-size:16px; font-weight:650; margin:0 0 4px}
+.panel > .lead{color:var(--muted); font-size:13px; margin:0 0 18px}
+.fields{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 14px}
+.fields .wide{grid-column:1/-1}
+label{display:block; font-size:12px; color:var(--muted)}
+label .lab{display:block; margin-bottom:4px}
+input,select{
+  width:100%; min-height:44px; background:var(--control); color:var(--text);
+  border:1px solid var(--control-border); border-radius:6px; padding:0 10px; font:inherit; font-size:13px;
+}
+input[type=number]{font-variant-numeric:tabular-nums}
+h3{font-size:13px; font-weight:650; margin:22px 0 0; letter-spacing:.04em; text-transform:uppercase; color:var(--muted)}
+.lines{margin-top:8px; border-top:1px solid var(--line)}
+.line{display:grid; grid-template-columns:minmax(0,1fr) 110px 100px; gap:12px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px}
+.line .sub{text-align:right; font-variant-numeric:tabular-nums}
+.line input{min-height:38px}
+.line .muted{color:var(--muted); font-size:12px}
+.hint{font-size:12px; color:var(--muted); margin:10px 0 0}
+.ghost{background:none; border:1px dashed var(--control-border); color:var(--text); border-radius:6px; min-height:44px; padding:0 12px; font:inherit; font-size:13px; cursor:pointer; margin-top:12px}
+.ghost:hover{border-color:var(--accent); color:var(--accent)}
+
+/* Persistent decision bar */
+.livebar{
+  position:fixed; left:0; right:0; bottom:0; background:var(--panel);
+  border-top:1px solid var(--line); padding:12px 24px;
+}
+.livebar .inner{max-width:1000px; margin:0 auto; display:flex; align-items:center; gap:24px; flex-wrap:wrap}
+.livebar dl{display:flex; gap:24px; margin:0; flex-wrap:wrap}
+.livebar div{display:flex; flex-direction:column}
+.livebar dt{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+.livebar dd{margin:2px 0 0; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums}
+.livebar .lead dd{color:var(--accent)}
+.livebar .actions{margin-left:auto; display:flex; gap:8px}
+.btn{min-height:44px; border-radius:6px; font:inherit; font-size:13px; padding:0 18px; cursor:pointer}
+.primary{background:var(--accent); color:var(--accent-text); border:0; font-weight:650}
+.secondary{background:none; color:var(--text); border:1px solid var(--control-border)}
+.secondary:hover{border-color:var(--accent); color:var(--accent)}
+
+/* Second state shown for review, clearly labelled */
+.state-preview{margin-top:32px; border-top:1px dashed var(--line); padding-top:16px}
+.state-preview > p{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0}
+.result-row{display:flex; justify-content:space-between; gap:12px; padding:6px 0; font-size:13px}
+.result-row span{color:var(--muted)}
+.result-row strong{font-weight:650; font-variant-numeric:tabular-nums}
+.result-row.ref span,.result-row.ref strong{font-style:italic}
+.result-row.cost-total{border-top:1px solid var(--line); margin-top:6px; padding-top:10px}
+.result-row.cost-total span,.result-row.cost-total strong{color:var(--text); font-size:14px; font-weight:700}
+.split{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start}
+.bar{display:flex; height:10px; border-radius:5px; overflow:hidden; border:1px solid var(--line); margin-top:8px}
+.bar i{display:block; background:var(--accent)}
+.legend{list-style:none; margin:10px 0 0; padding:0; font-size:12px}
+.legend li{display:grid; grid-template-columns:12px minmax(0,1fr) auto auto; gap:8px; align-items:center; padding:3px 0}
+.legend .chip{width:10px; height:10px; border-radius:2px; background:var(--accent); border:1px solid var(--line)}
+.legend .amt,.legend .pct{font-variant-numeric:tabular-nums; text-align:right}
+.legend .pct{color:var(--muted); min-width:42px}
+.note{font-size:12px; color:var(--muted); margin:14px 0 0; border-top:1px solid var(--line); padding-top:10px}
+@media (max-width:750px){
+  .fields,.split{grid-template-columns:minmax(0,1fr)}
+  .livebar dl{gap:16px}
+  .livebar dd{font-size:16px}
+  .livebar .actions{margin-left:0; width:100%}
+  .btn{flex:1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#inicio">calc<span>3D</span></a>
+  <a href="#">Compras e inventario de prueba</a>
+  <a href="#">Consultar bobinas</a>
+  <a href="#">Configuración · Bobinas e impresoras</a>
+  <span class="where">Estudio de costos · Chile</span>
+</header>
+
+<main id="inicio" class="shell">
+  <div class="intro">
+    <h1>Calculadora de impresión 3D</h1>
+    <p>Estimación en vivo. Solo Guardar registra una copia.</p>
+  </div>
+
+  <ol class="steps">
+    <li><button type="button" class="done"><span class="n">Paso 1</span><span class="t">Trabajo</span><span class="v">Soporte de escritorio</span></button></li>
+    <li><button type="button" class="done"><span class="n">Paso 2</span><span class="t">Material</span><span class="v">$1.109</span></button></li>
+    <li><button type="button" class="done"><span class="n">Paso 3</span><span class="t">Producción</span><span class="v">$400</span></button></li>
+    <li><button type="button" aria-current="step"><span class="n">Paso 4</span><span class="t">Trabajo manual y envío</span><span class="v">$2.500</span></button></li>
+    <li><button type="button" class="todo"><span class="n">Paso 5</span><span class="t">Precio de venta</span><span class="v">×2.5</span></button></li>
+    <li><button type="button" class="todo"><span class="n">Paso 6</span><span class="t">Resumen</span><span class="v">Pendiente</span></button></li>
+  </ol>
+
+  <form class="panel" novalidate aria-labelledby="h-paso4">
+    <h2 id="h-paso4">Tu tiempo y lo que sale después de imprimir</h2>
+    <p class="lead">Dos costos que casi nadie suma y que suelen pesar más que el filamento.</p>
+
+    <div class="fields">
+      <label><span class="lab">Tarifa por hora · CLP</span><input type="number" value="6000"></label>
+      <label><span class="lab">Unidad del tiempo</span><select><option>Minutos</option><option>Horas</option></select></label>
+    </div>
+
+    <h3>Tiempo por tarea</h3>
+    <div class="lines" role="group" aria-label="Tiempo por tarea">
+      <div class="line"><span>Post-procesado <span class="muted">· quitar soportes, lijar</span></span><input type="number" value="10" aria-label="Minutos de post-procesado"><span class="sub">$1.000</span></div>
+      <div class="line"><span>Empaque <span class="muted">· armar la caja</span></span><input type="number" value="5" aria-label="Minutos de empaque"><span class="sub">$500</span></div>
+      <div class="line"><span>Atención al cliente <span class="muted">· mensajes, coordinación</span></span><input type="number" value="2" aria-label="Minutos de atención al cliente"><span class="sub">$200</span></div>
+      <div class="line"><span><strong>Mano de obra</strong> <span class="muted">· 17 min a $6.000/h</span></span><span></span><span class="sub"><strong>$1.700</strong></span></div>
+    </div>
+    <button class="ghost" type="button">+ Agregar otra persona que trabaja en la pieza</button>
+
+    <h3>Envío y empaque</h3>
+    <div class="fields" style="margin-top:8px">
+      <label><span class="lab">Caja y empaque · CLP</span><input type="number" value="800"></label>
+      <label><span class="lab">Costo de envío · CLP</span><input type="number" value="4500"></label>
+      <label class="wide"><span class="lab">¿Quién paga el envío?</span>
+        <select>
+          <option>Solo referencia · no afecta el total</option>
+          <option>Lo paga el cliente · se suma al precio</option>
+          <option>Lo absorbo yo · se suma al costo</option>
+        </select></label>
+    </div>
+    <p class="hint">El empaque siempre es costo tuyo. El envío de $4.500 queda como referencia y no entra en el total.</p>
+  </form>
+
+  <section class="state-preview" aria-labelledby="h-paso6">
+    <p>Vista del paso 6 del mismo flujo</p>
+    <div class="panel">
+      <h2 id="h-paso6">Resumen del cálculo</h2>
+      <p class="lead">Soporte de escritorio · ejemplo · Ferretería Lo Prado</p>
+      <div class="split">
+        <div>
+          <div class="result-row"><span>Material · 74 g en 2 colores</span><strong>$1.109</strong></div>
+          <div class="result-row"><span>Electricidad</span><strong>$154</strong></div>
+          <div class="result-row"><span>Desgaste</span><strong>$174</strong></div>
+          <div class="result-row"><span>Imprevistos · 5%</span><strong>$72</strong></div>
+          <div class="result-row"><span>Mano de obra · 17 min</span><strong>$1.700</strong></div>
+          <div class="result-row"><span>Empaque</span><strong>$800</strong></div>
+          <div class="result-row ref"><span>Envío (solo referencia)</span><strong>$4.500</strong></div>
+          <div class="result-row cost-total"><span>Costo total</span><strong>$4.009</strong></div>
+          <div class="result-row"><span>Precio base · ×2.5</span><strong>$10.023</strong></div>
+          <div class="result-row cost-total"><span>Paga el cliente</span><strong>$10.023</strong></div>
+          <div class="result-row"><span>Ganancia estimada</span><strong>$6.014</strong></div>
+        </div>
+        <div>
+          <h3 style="margin-top:0">Distribución del costo</h3>
+          <div class="bar" role="img" aria-label="Mano de obra 42%, Material 28%, Empaque 20%, Desgaste 4%, Electricidad 4%, Imprevistos 2%">
+            <i style="width:42.4%;opacity:1"></i><i style="width:27.7%;opacity:.78"></i><i style="width:20.0%;opacity:.58"></i>
+            <i style="width:4.3%;opacity:.42"></i><i style="width:3.8%;opacity:.30"></i><i style="width:1.8%;opacity:.20"></i>
+          </div>
+          <ul class="legend">
+            <li><span class="chip" style="opacity:1"></span><span>Mano de obra</span><span class="amt">$1.700</span><span class="pct">42%</span></li>
+            <li><span class="chip" style="opacity:.78"></span><span>Material</span><span class="amt">$1.109</span><span class="pct">28%</span></li>
+            <li><span class="chip" style="opacity:.58"></span><span>Empaque</span><span class="amt">$800</span><span class="pct">20%</span></li>
+            <li><span class="chip" style="opacity:.42"></span><span>Desgaste</span><span class="amt">$174</span><span class="pct">4%</span></li>
+            <li><span class="chip" style="opacity:.30"></span><span>Electricidad</span><span class="amt">$154</span><span class="pct">4%</span></li>
+            <li><span class="chip" style="opacity:.20"></span><span>Imprevistos</span><span class="amt">$72</span><span class="pct">2%</span></li>
+          </ul>
+          <button class="btn secondary" type="button" style="width:100%;margin-top:14px">Descargar cotización PDF</button>
+          <p class="note">Valores estimados en CLP. No incluye IVA ni representa venta realizada o consumo real.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="livebar">
+  <div class="inner">
+    <dl>
+      <div><dt>Costo total</dt><dd>$4.009</dd></div>
+      <div class="lead"><dt>Paga el cliente</dt><dd>$10.023</dd></div>
+      <div><dt>Ganancia</dt><dd>$6.014</dd></div>
+    </dl>
+    <div class="actions">
+      <button class="btn secondary" type="button">Atrás</button>
+      <button class="btn primary" type="button">Siguiente · Precio de venta</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
