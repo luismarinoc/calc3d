@@ -3,12 +3,12 @@
   "chosen": "03-mesa-de-trabajo.html",
   "handoffs": {
     "03-mesa-de-trabajo.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-11-28T14:39:11.440Z",
       "startedAt": "2026-11-28T14:39:26.270Z",
-      "implementedAt": null,
-      "note": "Explorando el código actual antes de tocar nada. El artboard incluye cambios de dominio (multi-filamento, mano de obra, envío), no solo layout."
+      "implementedAt": "2026-11-28T18:28:51.310Z",
+      "note": "Implementado en 7 commits sobre feat/calculator-workbench. Incluye lo que el artboard mostraba y el cálculo que hacía falta detrás: mano de obra, envío y empaque, multi-filamento, proporciones y PDF, con tres migraciones aditivas de PostgreSQL. 212 tests node y 492 e2e en verde. Dos desviaciones deliberadas: el envío tiene dos modos en vez de tres, y la distribución de costos usa proporción más porcentaje en vez de una dona multicolor, porque la paleta del sistema no tiene seis colores distinguibles."
     }
   }
 }

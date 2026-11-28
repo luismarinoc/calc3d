@@ -52,7 +52,7 @@ never saved with, and must not attribute new fields to a record that lacks them.
 | T1 | S1 | Layout: `index.html`, `src/styles.css`, affected e2e layout tests | 970ae8b |
 | T2 | S2 | Labour breakdown: form, `src/ui/quote.mjs`, `src/app.mjs`, SQL migration | 970ae8b |
 | T3 | S3 | Shipping and packaging: domain, SQL migration, UI, e2e | 57f7e14 |
-| T4 | S4, S7 | Multi-filament: domain, SQL migration, UI, e2e | pending |
+| T4 | S4, S7 | Multi-filament: domain, SQL migration, UI, e2e | 8eea883 |
 | T5 | S5 | Summary proportions | d848933 |
 | T6 | S6 | PDF export via the browser's print-to-PDF, PRODUCT.md | d988fc2 |
 
