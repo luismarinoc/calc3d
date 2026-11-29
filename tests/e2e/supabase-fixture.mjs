@@ -9,7 +9,8 @@ export const remoteForPage = page => states.get(page);
 export const test = base.extend({
   remote: async ({ page }, use) => {
     const state = { quotes: [], printers: null, purchases: [], spools: [], profiles: [], supplierReferences: [], sharedProducts: [], sharedOverrides: [], brands: [], number: 0, allowed: true, role: 'member', pending: false,
-      fail: null, failAfter: null, reads: {}, calls: [], holdQuotes: null, holdProfiles: null, holdBrands: null, holdArchive: null, user };
+      fail: null, failAfter: null, reads: {}, calls: [], holdQuotes: null, holdProfiles: null, holdBrands: null, holdArchive: null,
+      holdQuotable: null, user };
     await page.route('http://127.0.0.1:54321/**', async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -141,8 +142,27 @@ export const test = base.extend({
         const row = { id: current?.id ?? crypto.randomUUID(), owner_id: state.user.id, name,
           normalized_name: key, color: payload.color.toUpperCase(), archived_at: current?.archived_at ?? null,
           aliases: current ? [...new Set([...current.aliases, key])] : [key],
+          quotable: current?.quotable ?? true,
           revision: (current?.revision ?? 0) + 1, created_at: current?.created_at ?? stamp, updated_at: stamp };
         state.brands = current ? state.brands.map(item => item.id === current.id ? row : item) : [...state.brands, row];
+        return json(row);
+      }
+      // Mirrors 202611290001: administrators only, owner-scoped, revision as the sole precondition,
+      // reversible, and it never touches the name, the colour or the archive state.
+      if (pathname.endsWith('/rest/v1/rpc/calc3d_set_brand_quotable')) {
+        if (!state.allowed) return json({ code: '28000', message: 'Calc3D access denied' }, 403);
+        if (state.role !== 'admin') return json({ code: '28000', message: 'Calc3D admin required' }, 403);
+        if (!body.brand_id || typeof body.quotable !== 'boolean' || !Number.isSafeInteger(body.expected_revision) ||
+            body.expected_revision <= 0 || body.expected_revision >= Number.MAX_SAFE_INTEGER) {
+          return json({ code: '23514', message: 'Invalid brand quotable state' }, 400);
+        }
+        const current = state.brands.find(row => row.id === body.brand_id && row.owner_id === state.user.id);
+        if (!current || current.revision !== body.expected_revision) {
+          return json({ code: '40001', message: 'Brand revision conflict' }, 409);
+        }
+        if (state.holdQuotable) await state.holdQuotable;
+        const row = { ...current, quotable: body.quotable, revision: current.revision + 1, updated_at: stamp };
+        state.brands = state.brands.map(item => item === current ? row : item);
         return json(row);
       }
       if (pathname.endsWith('/rest/v1/rpc/calc3d_archive_brand') || pathname.endsWith('/rest/v1/rpc/calc3d_archive_spool_profile')) {

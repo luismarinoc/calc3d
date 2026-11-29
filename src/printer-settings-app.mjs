@@ -130,7 +130,7 @@ await protectPage({ onClear: () => {
     if (isCurrent() && repository === source) catalogBrands = all;
     return all.filter(brand => brand.ownerId === session.user.id);
   } } };
-  await Promise.all([brandSettings.load(ownBrandRepository, isCurrent), spoolSettings.load(source, session, isCurrent, access.role), (async () => {
+  await Promise.all([brandSettings.load(ownBrandRepository, isCurrent, access.role), spoolSettings.load(source, session, isCurrent, access.role), (async () => {
     try {
       const loaded = await source.printers.load();
       if (!isCurrent() || repository !== source) return;

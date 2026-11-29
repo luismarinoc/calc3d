@@ -24,7 +24,7 @@ export function createSpoolSettings() {
   function renderFilamentPreview(item = {}) {
     preview.replaceChildren(createFilamentSample(item, { compact: true }));
   }
-  for (const material of filamentMaterials) document.querySelector('#spool-materials').append(new Option(material, material));
+  const materials = document.querySelector('#spool-materials');
   let source = null;
   let profiles = null;
   let brands = [];
@@ -32,7 +32,14 @@ export function createSpoolSettings() {
   let pending = false;
   let ownerKey = null;
   let admin = false;
+  /**
+   * Renders the whole panel surface, suggestions included. Nothing here may be published before the
+   * catalog settles: a half-rendered panel looks ready while its fields are still disabled, and
+   * input aimed at them in that window is silently dropped.
+   */
   function controls(selectedId) {
+    if (profiles === null) materials.replaceChildren();
+    else if (!materials.options.length) for (const material of filamentMaterials) materials.append(new Option(material, material));
     failure.hidden = profiles !== null || !failure.textContent;
     for (const control of actions) control.disabled = profiles === null || pending || (control !== select && !admin);
     form.hidden = !admin;
