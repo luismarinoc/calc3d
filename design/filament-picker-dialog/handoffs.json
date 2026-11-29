@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "chosen": "02-filtros-al-lado.html",
+  "handoffs": {
+    "02-filtros-al-lado.html": {
+      "status": "sent",
+      "queued": true,
+      "sentAt": "2026-11-29T17:07:28.334Z",
+      "startedAt": null,
+      "implementedAt": null
+    }
+  }
+}

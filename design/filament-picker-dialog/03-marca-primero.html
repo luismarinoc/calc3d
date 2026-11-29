@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calc3D · Elegir filamento · Marca primero</title>
+<style>
+:root{
+  --bg:#202321; --panel:#292d2a; --line:#454a45; --text:#f2f0e8; --muted:#b9beb8;
+  --accent:#dcb98c; --error:#ffd2c8; --control:#303531; --control-border:#666e65;
+  --notice:#30342f; --accent-text:#242824;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg); color:var(--text); font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:4px}
+.scrim{position:fixed; inset:0; background:#14161599; display:grid; place-items:center; padding:20px}
+.dialog{width:min(880px,100%); height:min(660px,92vh); background:var(--panel); border:1px solid var(--line); border-radius:8px; display:grid; grid-template-rows:auto auto auto 1fr auto; overflow:hidden; position:relative}
+.close{position:absolute; top:12px; right:16px; background:none; border:0; color:var(--muted); font-size:20px; min-width:44px; min-height:44px; cursor:pointer; border-radius:6px}
+.head{padding:16px 20px 0}
+.head h1{font-size:16px; font-weight:650; margin:0 0 2px}
+.head p{margin:0; color:var(--muted); font-size:12px}
+
+/* The funnel: brand, then material, then the colour. Each step narrows the next. */
+.steps{display:flex; align-items:center; gap:8px; padding:12px 20px; flex-wrap:wrap}
+.step{display:inline-flex; align-items:center; gap:8px; background:none; border:0; color:var(--muted); font:inherit; font-size:12px; min-height:36px; padding:0 4px; cursor:pointer}
+.step .num{width:20px; height:20px; border-radius:50%; border:1px solid var(--control-border); display:grid; place-items:center; font-size:11px; flex:none}
+.step[aria-current="step"]{color:var(--text)}
+.step[aria-current="step"] .num{border-color:var(--accent); color:var(--accent-text); background:var(--accent); font-weight:700}
+.step.done{color:var(--accent)}
+.step.done .num{border-color:var(--accent); color:var(--accent)}
+.step .pick{color:var(--text); font-weight:600}
+.steps .arrow{color:var(--line)}
+
+.search-wrap{padding:0 20px 12px; position:relative; border-bottom:1px solid var(--line)}
+.search{width:100%; min-height:44px; background:var(--control); color:var(--text); border:1px solid var(--control-border); border-radius:6px; padding:0 12px 0 38px; font:inherit; font-size:14px}
+.search-wrap svg{position:absolute; left:32px; top:22px; opacity:.7}
+.skip{display:block; margin:8px 0 0; font-size:12px; color:var(--muted)}
+
+.stage{overflow-y:auto; padding:16px 20px}
+.stage h2{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; font-weight:700}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px}
+.card{
+  background:var(--control); border:1px solid var(--control-border); border-radius:6px; color:var(--text);
+  font:inherit; text-align:left; padding:12px; min-height:62px; cursor:pointer; display:grid; gap:4px; align-content:center;
+}
+.card:hover,.card:focus-visible{border-color:var(--accent)}
+.card[aria-pressed="true"]{border-color:var(--accent); background:var(--notice)}
+.card .t{font-size:13px; font-weight:600; display:flex; align-items:center; gap:8px}
+.card .n{font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums}
+.card .brand-chip{width:10px; height:16px; border-radius:3px; border:1px solid var(--line); flex:none}
+.card .swatch{width:16px; height:16px; border-radius:50%; border:1px solid var(--line); flex:none}
+.card .swatch.unknown{border-radius:3px; background:repeating-linear-gradient(45deg,var(--control),var(--control) 3px,var(--line) 3px,var(--line) 6px)}
+
+.row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--line); color:var(--text); font:inherit; padding:11px 0; cursor:pointer; min-height:56px}
+.row:hover,.row:focus-visible{background:var(--notice)}
+.samples{display:flex; align-items:center; gap:6px}
+.brand-chip{width:10px; height:22px; border-radius:3px; border:1px solid var(--line)}
+.filament{width:22px; height:22px; border-radius:50%; border:1px solid var(--line)}
+.row .name{display:block; font-size:13px}
+.row .meta{display:block; font-size:11px; color:var(--muted); margin-top:2px}
+.row .price{text-align:right; font-variant-numeric:tabular-nums; font-size:13px; white-space:nowrap}
+.row .price small{display:block; font-size:11px; color:var(--muted)}
+
+.foot{display:flex; align-items:center; gap:12px; padding:12px 20px; border-top:1px solid var(--line)}
+.foot .count{font-size:12px; color:var(--muted)}
+.foot .count b{color:var(--text); font-variant-numeric:tabular-nums}
+.foot .actions{margin-left:auto; display:flex; gap:8px}
+.btn{min-height:44px; border-radius:6px; font:inherit; font-size:13px; padding:0 16px; cursor:pointer}
+.secondary{background:none; color:var(--text); border:1px solid var(--control-border)}
+.primary{background:var(--accent); color:var(--accent-text); border:0; font-weight:650}
+.primary:disabled{opacity:.55; cursor:not-allowed}
+@media (max-width:750px){
+  .scrim{padding:0}
+  .dialog{width:100%; height:100vh; border-radius:0; border:0}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+<div class="scrim">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="t3">
+    <button class="close" type="button" aria-label="Cerrar">×</button>
+    <div class="head">
+      <h1 id="t3">Elegir filamento</h1>
+      <p>Si no sabés el nombre exacto, andá bajando por marca, material y color.</p>
+    </div>
+
+    <nav class="steps" aria-label="Pasos de selección">
+      <button class="step done" type="button"><span class="num">✓</span> Marca <span class="pick">ESUN</span></button>
+      <span class="arrow" aria-hidden="true">›</span>
+      <button class="step" aria-current="step" type="button"><span class="num">2</span> Material</button>
+      <span class="arrow" aria-hidden="true">›</span>
+      <button class="step" type="button"><span class="num">3</span> Color</button>
+    </nav>
+
+    <div class="search-wrap">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#b9beb8" stroke-width="1.6" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path>
+      </svg>
+      <input class="search" type="search" placeholder="…o escribí el nombre y salteate los pasos" aria-label="Buscar filamento por nombre">
+      <small class="skip">Escribir busca en todo el catálogo, sin importar en qué paso estés.</small>
+    </div>
+
+    <div class="stage">
+      <h2>Material · 359 bobinas de ESUN</h2>
+      <div class="grid" role="group" aria-label="Materiales disponibles">
+        <button class="card" type="button" aria-pressed="true"><span class="t">PLA</span><span class="n">249 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t">PETG</span><span class="n">41 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t">ABS</span><span class="n">28 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t">TPU</span><span class="n">14 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t">ASA</span><span class="n">8 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t">PEBA</span><span class="n">6 bobinas</span></button>
+      </div>
+
+      <h2 style="margin-top:20px">Color · 249 de PLA</h2>
+      <div class="grid" role="group" aria-label="Colores disponibles">
+        <button class="card" type="button" aria-pressed="false"><span class="t"><span class="swatch" style="background:#2b2b2b"></span> Negro</span><span class="n">17 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t"><span class="swatch" style="background:#4a7a4e"></span> Verde</span><span class="n">14 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t"><span class="swatch" style="background:#8a8d88"></span> Gris</span><span class="n">12 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t"><span class="swatch" style="background:#3d5e8c"></span> Azul</span><span class="n">11 bobinas</span></button>
+        <button class="card" type="button" aria-pressed="false"><span class="t"><span class="swatch unknown"></span> Arcoiris</span><span class="n">8 bobinas</span></button>
+      </div>
+
+      <h2 style="margin-top:20px">Resultado</h2>
+      <button class="row" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#2b2b2b"></span></span>
+        <span><span class="name">Filamento PLA Negro 1kg Esun</span><span class="meta">PLA · ESUN · Negro · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+      <button class="row" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#f4f1e8"></span></span>
+        <span><span class="name">Filamento PLA Mate Blanco Leche 1kg Esun</span><span class="meta">PLA · ESUN · Blanco Leche · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+    </div>
+
+    <div class="foot">
+      <span class="count"><b>249</b> de 1.127 · ESUN · PLA</span>
+      <div class="actions">
+        <button class="btn secondary" type="button">Cancelar</button>
+        <button class="btn primary" type="button" disabled>Usar esta bobina</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

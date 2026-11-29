@@ -1,0 +1,27 @@
+{
+  "title": "Elegir filamento en un diálogo",
+  "brief": "Reemplazar el desplegable de bobinas por un diálogo con buscador y filtros dinámicos por marca, material y color, conservando el chip de marca y la muestra de filamento. El catálogo tiene 1.127 bobinas, 10 marcas y 12 materiales canónicos, así que un select es inusable.",
+  "artboards": [
+    {
+      "file": "01-escribir-primero.html",
+      "title": "Escribir primero",
+      "tradeoff": "El cursor arranca en el buscador y los filtros son chips compactos. Lo más rápido si sabés qué buscás; explorar sin saber el nombre cuesta más.",
+      "width": 1200,
+      "height": 820
+    },
+    {
+      "file": "02-filtros-al-lado.html",
+      "title": "Filtros al lado",
+      "tradeoff": "Facetas con conteos a la izquierda y resultados a la derecha, como la página de consulta. Cómodo para explorar y comparar. Elegida y angostada a 840px: los campos no necesitan más ancho.",
+      "width": 880,
+      "height": 700
+    },
+    {
+      "file": "03-marca-primero.html",
+      "title": "Marca primero",
+      "tradeoff": "Embudo guiado marca → material → color, con el buscador siempre disponible para saltearlo. Ideal si no sabés el nombre exacto; más clics si ya lo sabés.",
+      "width": 1100,
+      "height": 760
+    }
+  ]
+}
