@@ -41,10 +41,10 @@ focus stays inside while it is open and returns to the button when it closes.
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S2, S3 | Search and facet-count domain, node tests first | |
-| T2 | S1, S4, S6, S9 | Dialog component and styles from the chosen artboard | |
-| T3 | S1, S5, S7 | Wire the calculator and the extra filament rows | |
-| T4 | S8 | Repair the e2e assertions the control change strands | |
+| T1 | S2, S3 | Search and facet-count domain, node tests first | 3f344f1 |
+| T2 | S1, S4, S6, S9 | Dialog component and styles from the chosen artboard | 8b53383 |
+| T3 | S1, S5, S7 | Wire the calculator and the extra filament rows | 8b53383 |
+| T4 | S8 | Repair the e2e assertions the control change strands | 8b53383 |
 
 ## Log
 
@@ -77,7 +77,28 @@ without saying so in their names. Removing the `<select>` will strand assertions
 being mapped exhaustively before any source write, by grepping the control id, option text and the
 select-specific Playwright calls, not by reading file names.
 
-L6. Pending, not part of this feature: the owner reports the per-brand identifier colours are too dark, which he
+L7. The e2e blast radius, measured instead of estimated. 31 suites touch the spool control: 64
+`selectOption` calls, 53 `.spool-picker-trigger`, 33 `#spoolId`. `#spool-picker-list` belongs to
+Settings, which this change does not touch. Nine suites read `#calculator-spool-picker-list`
+(admin-filament-price, brand-management, calculator-brand-colors, catalog-archive, filament-color,
+remote-storage, shared-catalog, spool-catalog, spool-order). They survive because the dialog keeps
+that id on its result list, keeps `role="option"` with `data-id`, paints while closed, sets
+`aria-expanded` on the trigger, and commits on a single row click. Only
+`tests/e2e/filament-rows.pw.mjs` needed editing: it drove `#filamentSpoolId2` with `selectOption`,
+and that select is now hidden behind the dialog.
+
+L8. Verification actually performed. `npm test`: 247 of 247, including the 9 new search tests.
+`npm run build`: clean. The Playwright suites were NOT run: the local Supabase stack on
+127.0.0.1:54321 is down and neither the `supabase` CLI nor Docker exists in this environment, so
+the nine-suite claim above is reasoned from the published contract, not observed. To cover the gap,
+the component was mounted in real Chromium against 63 fake spools and 22 checks passed: 840px width,
+200px facet column, stacking under 720px, accent-insensitive search finding `CAFÉ OSCURO`, a facet
+holding its own counts while the others honour it, one-click commit through the native select,
+Escape closing without choosing, and the admin-only price on the row. Two defects the automated
+checks could not see were caught in the screenshots and fixed: oversized facet checkboxes from the
+inherited `.spool-picker label` rule, and the English plurals "7 colors" / "materials".
+
+L9. Pending, not part of this feature: the owner reports the per-brand identifier colours are too dark, which he
 had raised before without getting an answer or a suggested palette. Brand colours live in `calc3d_brands.color`
 per brand, not as a fixed palette in the source; the only literal in `src/ui/brand-settings.mjs:114,153` is
 `#565c59`, a border grey. Tracked as the next task after this feature.
