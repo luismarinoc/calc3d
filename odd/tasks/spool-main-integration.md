@@ -9,8 +9,8 @@ Delivery: single-pr (user selected complete branch); no deployment or migration 
 
 ## Tasks
 - T1 [done] S1–S3 — Reconcile source with current main preserving later color/material/runtime changes; route: gentle-ai-worker (runtime context backstop); commit: fe6d34cb6bb0cd55e2a339ee82a6722ad56be77e.
-- T2 [in_progress] S1–S2 — Create one PR referencing approved issue #5; route: parent; commit: pending.
-- T3 [pending] S1–S2 — Observe required checks and normally merge; route: parent; commit: pending.
+- T2 [done] S1–S2 — Create one PR referencing approved issue #5; route: parent; commit: f1b6bd0; PR: #15.
+- T3 [done] S1–S2 — Observe required checks and normally merge; route: parent; commit: c67ab6cb0b70e27b0018c0c1ba5c6160bb7f38c1 (PR #15).
 
 ## Log
 - L1 User: "suba main".
@@ -21,3 +21,9 @@ Delivery: single-pr (user selected complete branch); no deployment or migration 
 - L6 Current main c575300 integration candidate in registered `.worktrees/spool-main-integration`: focused `npm run test:e2e -- tests/e2e/spool-page.pw.mjs --grep 'consultation Edit|consultation is in main navigation'` passed 8/8 across four projects (0 failed, 0 skipped). Combined `npm run test:e2e -- tests/e2e/spool-page.pw.mjs tests/e2e/spool-settings.pw.mjs tests/e2e/filament-color.pw.mjs` passed 96/96 across four projects (0 failed, 0 skipped). Earlier worker reported Node 194/194 and synthetic-env build passing twice; not rerun here. No candidate RED was observed because browser execution was unavailable in the earlier environment.
 
 - L7 Reconciliation committed as fe6d34cb6bb0cd55e2a339ee82a6722ad56be77e: seven files, 75 additions / 7 deletions. Older source catalog work is already integrated into newer main, so this PR carries only missing navigation/edit semantics. Self-review Risk: none (requested UI/editor wiring only; no shared helper/guard/API/schema changes). ASSESS unavailable due untracked tracking file, returned self-verification plan fulfilled; RDD remains off.
+
+- L8 Created https://github.com/luismarinoc/calc3d/pull/15 from fix/spool-main-integration (fe6d34c + f1b6bd0), base main, type:feature, nonclosing Refs #5. Required checks pending; no merge/deploy/migration executed.
+
+- L9 PR CI 41552865412 passed Node tests (34s) and Browser tests (9m5s), Version release skipped as expected. PR #15 normally squash-merged at 2026-11-03T00:35:53Z into main c67ab6cb0b70e27b0018c0c1ba5c6160bb7f38c1 with exact-head guard, no admin bypass. origin/main fetched at that SHA. Exact-main push CI pending (job-9). No deploy or migration execution.
+
+- L10 Exact-main CI for c67ab6cb0b70e27b0018c0c1ba5c6160bb7f38c1 completed successfully (job-9 exit 0, 8m53s). Node tests, Browser tests and Version release job passed; no manual release/deployment/migration action. All T1–T3 complete. Earlier environment-only browser/build failures remain documented; no candidate RED claimed. Native assessment unavailable; returned self-verification plan completed. Unrelated primary edits retained. Local tracking copies contain final delivery evidence; remote source/merge commit is unchanged.
