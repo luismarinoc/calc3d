@@ -213,7 +213,10 @@ test('S5: an extra filament row of a withdrawn brand gets exactly the treatment 
   await page.locator('#hours').fill('1');
   await page.locator('#minutes').fill('0');
   await page.locator('#add-filament').click();
-  await page.locator('#filamentSpoolId2').selectOption(`profile:${plaId}`);
+  // The extra row chooses from the same search dialog row 1 uses; its native select is hidden.
+  await page.locator('#filament-row-2 .spool-picker-trigger').click();
+  await page.locator(`#filament-row-2-picker-list [data-id="profile:${plaId}"]`).click();
+  await expect(page.locator('#filamentSpoolId2')).toHaveValue(`profile:${plaId}`);
   await page.locator('#filamentGrams2').fill('50');
   await page.locator('#save').click();
   await expect(page.locator('#feedback')).toContainText('COT-000001');
