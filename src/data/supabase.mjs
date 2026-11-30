@@ -133,9 +133,13 @@ const brand = row => {
     if (name !== row.name) invalidBrand();
   }
   if (row.owner_id !== undefined && !validProfileId(row.owner_id)) invalidBrand();
+  // A brand saved before the quotable column existed carries no explicit decision and stays
+  // quotable, so an existing catalogue is unchanged. The archive state is read separately.
+  const quotable = row.quotable === undefined ? true : row.quotable;
+  if (typeof quotable !== 'boolean') invalidBrand();
   return { id: row.id, ...(row.owner_id ? { ownerId: row.owner_id } : {}), name: row.name, normalizedName: row.normalized_name, color: row.color,
     aliases: [...row.aliases], revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at,
-    archivedAt: archiveTime(row) };
+    archivedAt: archiveTime(row), quotable };
 };
 
 /** Each repository belongs to one authenticated identity. Every operation rechecks admission
@@ -219,7 +223,7 @@ export function createRemoteRepositories(client, session, accessService = create
       return { ok: true };
     },
   };
-  const brandColumns = 'id,name,normalized_name,color,aliases,revision,created_at,updated_at,archived_at';
+  const brandColumns = 'id,name,normalized_name,color,aliases,revision,created_at,updated_at,archived_at,quotable';
   const brands = {
     async list() {
       return copy((await read('calc3d_brands', brandColumns)).map(brand));
@@ -242,6 +246,20 @@ export function createRemoteRepositories(client, session, accessService = create
         throw error;
       }
       if (row.id.toLowerCase() !== id.toLowerCase() || row.revision !== expectedRevision + 1 || !row.archivedAt) invalidBrand();
+      return { ok: true, brand: copy(row) };
+    },
+    // The quoting decision travels on its own RPC: it never renames, recolours or archives a brand.
+    async setBrandQuotable(id, quotable, expectedRevision) {
+      validArchiveTarget(id, expectedRevision, 'marca');
+      if (typeof quotable !== 'boolean') throw new TypeError('El estado de cotización de marca debe ser booleano.');
+      let row;
+      try { row = brand(await write('calc3d_set_brand_quotable', { brand_id: id, quotable, expected_revision: expectedRevision })); }
+      catch (error) {
+        if (error?.code === '40001') throw new Error('La marca cambió; recarga antes de guardar.');
+        throw error;
+      }
+      if (row.id.toLowerCase() !== id.toLowerCase() || row.revision !== expectedRevision + 1 ||
+          row.quotable !== quotable) invalidBrand();
       return { ok: true, brand: copy(row) };
     },
     async updateBrand(id, input, expectedRevision) {

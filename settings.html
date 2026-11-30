@@ -30,6 +30,10 @@
       <label for="brand-color">Color de marca<input id="brand-color" name="color" type="color" value="#565c59"></label>
       <button id="save-brand" class="primary" type="submit">Guardar marca</button></form>
     <p id="brand-feedback" role="status" aria-live="polite"></p>
+    <div id="brand-quoting" class="brand-quoting" hidden><h3 id="brand-quoting-heading">Disponibles para cotizar</h3>
+      <p class="hint" id="brand-quoting-note">Elige con qué marcas quieres trabajar al cotizar. Esto no es «Quitar marca»: la marca sigue en las listas de mantención, no se borra nada y puedes volver a activarla cuando quieras. Al desactivarla, sus bobinas dejan de ofrecerse en la calculadora.</p>
+      <p class="hint" id="brand-quoting-empty" hidden>Guarda una marca para decidir si está disponible para cotizar.</p>
+      <ul id="brand-quoting-list" class="brand-quoting-list" aria-labelledby="brand-quoting-heading"></ul></div>
   </section>
   <section aria-labelledby="spool-heading"><div class="section-head"><span>04 / Materiales</span><h2 id="spool-heading">Bobinas</h2></div>
     <p class="hint">El catálogo común está disponible para todas las cuentas. Solo administradores agregan o editan bobinas para todos; las bobinas privadas anteriores conservan su identidad e historial. El precio y peso neto corresponden al filamento, no al carrete. Elegir una bobina no guarda cambios.</p>
