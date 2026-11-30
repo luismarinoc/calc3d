@@ -28,12 +28,10 @@
     <div class="brand-actions"><label for="brand-saved">Marca guardada<select id="brand-saved"></select></label><button id="edit-brand" type="button">Editar marca</button><button id="new-brand" type="button">Nueva marca</button><button id="archive-brand" type="button">Quitar marca</button></div>
     <form id="brand-form" novalidate><label for="brand-name">Nombre de marca<input id="brand-name" name="name" type="text" maxlength="120" required></label>
       <label for="brand-color">Color de marca<input id="brand-color" name="color" type="color" value="#565c59"></label>
+      <label for="brand-quotable" class="brand-quotable" hidden><input id="brand-quotable" name="quotable" type="checkbox" role="switch" aria-describedby="brand-quotable-note"><span id="brand-quotable-text">Disponible para cotizar</span></label>
+      <p class="hint" id="brand-quotable-note" hidden>Decide si esta marca se ofrece al cotizar. Se aplica al momento, sin «Guardar marca». Esto no es «Quitar marca»: la marca sigue en las listas de mantención, no se borra nada y puedes volver a activarla cuando quieras. Al desactivarla, sus bobinas dejan de ofrecerse en la calculadora.</p>
       <button id="save-brand" class="primary" type="submit">Guardar marca</button></form>
     <p id="brand-feedback" role="status" aria-live="polite"></p>
-    <div id="brand-quoting" class="brand-quoting" hidden><h3 id="brand-quoting-heading">Disponibles para cotizar</h3>
-      <p class="hint" id="brand-quoting-note">Elige con qué marcas quieres trabajar al cotizar. Esto no es «Quitar marca»: la marca sigue en las listas de mantención, no se borra nada y puedes volver a activarla cuando quieras. Al desactivarla, sus bobinas dejan de ofrecerse en la calculadora.</p>
-      <p class="hint" id="brand-quoting-empty" hidden>Guarda una marca para decidir si está disponible para cotizar.</p>
-      <ul id="brand-quoting-list" class="brand-quoting-list" aria-labelledby="brand-quoting-heading"></ul></div>
   </section>
   <section aria-labelledby="spool-heading"><div class="section-head"><span>04 / Materiales</span><h2 id="spool-heading">Bobinas</h2></div>
     <p class="hint">El catálogo común está disponible para todas las cuentas. Solo administradores agregan o editan bobinas para todos; las bobinas privadas anteriores conservan su identidad e historial. El precio y peso neto corresponden al filamento, no al carrete. Elegir una bobina no guarda cambios.</p>

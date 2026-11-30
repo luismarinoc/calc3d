@@ -30,7 +30,14 @@ function seed(remote, { role = 'admin' } = {}) {
   remote.number = 0;
 }
 const marcas = page => page.getByRole('region', { name: 'Marcas' });
-const toggle = (page, name) => marcas(page).getByRole('switch', { name: `Disponible para cotizar · ${name}` });
+const saved = page => marcas(page).getByLabel('Marca guardada');
+const switchFor = (page, name) => marcas(page).getByRole('switch', { name: `Disponible para cotizar · ${name}` });
+const quotableState = page => marcas(page).locator('#brand-quotable-text');
+/** The switch is a field of the brand editor, so the brand has to be the one the editor points at. */
+async function toggle(page, name) {
+  await saved(page).selectOption({ label: name });
+  return switchFor(page, name);
+}
 const quotableCalls = remote => remote.calls.filter(call => call.pathname.includes('/rpc/calc3d_set_brand_quotable'));
 const clp = amount => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(amount);
 const spoolOptions = page => page.locator('#spoolId option').evaluateAll(nodes => nodes.map(node => node.value));
@@ -77,19 +84,19 @@ test('S1-S2: an administrator withdraws a brand from quoting and restores it, wi
   await settingsReady(page);
   // The quoting decision is a switch per brand, worded as availability, and «Quitar marca» stays
   // its own separate action: the two controls are never the same state.
-  await expect(toggle(page, 'Prueba')).toBeChecked();
-  await expect(toggle(page, 'Otra')).toBeChecked();
+  await expect(await toggle(page, 'Prueba')).toBeChecked();
+  await expect(quotableState(page)).toHaveText('Disponible para cotizar');
+  await expect(await toggle(page, 'Otra')).toBeChecked();
   await expect(marcas(page).getByRole('button', { name: 'Quitar marca' })).toBeVisible();
-  await expect(marcas(page).locator('.brand-quoting-row[data-brand-id="' + brandA + '"] .brand-quoting-state'))
-    .toHaveText('Disponible para cotizar');
-  await expect(marcas(page).locator('#brand-quoting')).toContainText('Esto no es «Quitar marca»');
+  // The switch sits inside the editor form, beside the brand's own name and colour.
+  await expect(marcas(page).locator('#brand-form #brand-quotable')).toHaveCount(1);
+  await expect(marcas(page).locator('#brand-quotable-note')).toContainText('Esto no es «Quitar marca»');
   expect(quotableCalls(remote)).toEqual([]);
 
-  await toggle(page, 'Prueba').uncheck();
+  await (await toggle(page, 'Prueba')).uncheck();
   await expect(marcas(page).getByRole('status')).toContainText('no disponible para cotizar');
-  await expect(toggle(page, 'Prueba')).not.toBeChecked();
-  await expect(marcas(page).locator('.brand-quoting-row[data-brand-id="' + brandA + '"] .brand-quoting-state'))
-    .toHaveText('No disponible para cotizar');
+  await expect(switchFor(page, 'Prueba')).not.toBeChecked();
+  await expect(quotableState(page)).toHaveText('No disponible para cotizar');
   expect(quotableCalls(remote)).toHaveLength(1);
   expect(quotableCalls(remote)[0].body).toEqual({ brand_id: brandA, quotable: false, expected_revision: 1 });
   const brands = await remoteRows(page, 'brands');
@@ -108,7 +115,7 @@ test('S1-S2: an administrator withdraws a brand from quoting and restores it, wi
 
   await page.goto('/settings.html');
   await settingsReady(page);
-  await toggle(page, 'Prueba').check();
+  await (await toggle(page, 'Prueba')).check();
   await expect(marcas(page).getByRole('status')).toContainText('Marca «Prueba» disponible para cotizar.');
   expect(quotableCalls(remote)).toHaveLength(2);
   expect(quotableCalls(remote)[1].body).toEqual({ brand_id: brandA, quotable: true, expected_revision: 2 });
@@ -130,16 +137,17 @@ test('S1: ten or more brands stay bounded, with 44px targets and no horizontal o
   await signIn(page, { withProfile: false });
   await page.goto('/settings.html');
   await settingsReady(page);
-  const rows = marcas(page).locator('.brand-quoting-row');
-  await expect(rows).toHaveCount(12);
-  const list = marcas(page).locator('#brand-quoting-list');
-  const metrics = await list.evaluate(node => ({ scrollWidth: node.scrollWidth, clientWidth: node.clientWidth,
-    clientHeight: node.clientHeight, scrollHeight: node.scrollHeight }));
+  // Twelve brands no longer mean twelve switches: the editor decides about one brand at a time,
+  // so the section stays the same height however long the catalogue's brand list grows.
+  await expect(marcas(page).getByRole('switch')).toHaveCount(1);
+  await expect(saved(page).locator('option')).toHaveCount(13); // twelve brands plus «Nueva marca»
+  const form = marcas(page).locator('#brand-form');
+  const metrics = await form.evaluate(node => ({ scrollWidth: node.scrollWidth, clientWidth: node.clientWidth }));
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
-  expect(metrics.clientHeight).toBeLessThanOrEqual(360);
-  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
-  const target = await rows.first().locator('.brand-quoting-toggle').boundingBox();
+  const target = await marcas(page).locator('label.brand-quotable').boundingBox();
   expect(target.height).toBeGreaterThanOrEqual(44);
+  // The switch reads as one line: the box beside its text, never stacked above it.
+  await expect(marcas(page).locator('label.brand-quotable')).toHaveCSS('flex-direction', 'row');
   expect(quotableCalls(remote)).toEqual([]);
 });
 
@@ -148,9 +156,9 @@ test('S4: a member is offered no quoting control and the server rejects the writ
   await signIn(page, { withProfile: false });
   await page.goto('/settings.html');
   await settingsReady(page);
-  await expect(marcas(page).locator('#brand-quoting')).toBeHidden();
+  await expect(marcas(page).locator('label.brand-quotable')).toBeHidden();
+  await expect(marcas(page).locator('#brand-quotable-note')).toBeHidden();
   await expect(marcas(page).getByRole('switch')).toHaveCount(0);
-  await expect(marcas(page).locator('.brand-quoting-row')).toHaveCount(0);
   // The member still maintains brand identity; only the quoting decision is withheld.
   await expect(marcas(page).getByLabel('Marca guardada')).toHaveValue(brandA);
   const rejection = await page.evaluate(async brandId => {
@@ -183,7 +191,7 @@ test('S5: a saved quotation of a withdrawn brand opens with its stored spool, it
 
   await page.goto('/settings.html');
   await settingsReady(page);
-  await toggle(page, 'Prueba').uncheck();
+  await (await toggle(page, 'Prueba')).uncheck();
   await expect(marcas(page).getByRole('status')).toContainText('no disponible para cotizar');
   expect(remote.quotes).toEqual(snapshot);
 
@@ -226,7 +234,7 @@ test('S5: an extra filament row of a withdrawn brand gets exactly the treatment 
 
   await page.goto('/settings.html');
   await settingsReady(page);
-  await toggle(page, 'Prueba').uncheck();
+  await (await toggle(page, 'Prueba')).uncheck();
   await expect(marcas(page).getByRole('status')).toContainText('no disponible para cotizar');
   const withdrawn = await openCopy(page);
   expect(withdrawn).toEqual({ spoolId: `profile:${otherId}`, extraId: `profile:${plaId}`,
@@ -237,7 +245,7 @@ test('S5: an extra filament row of a withdrawn brand gets exactly the treatment 
   // Same spool, out of the catalogue the way it already leaves it today: archived, brand quotable.
   await page.goto('/settings.html');
   await settingsReady(page);
-  await toggle(page, 'Prueba').check();
+  await (await toggle(page, 'Prueba')).check();
   await expect(marcas(page).getByRole('status')).toContainText('disponible para cotizar');
   const failure = await page.evaluate(async target => {
     const { client } = await import('/src/auth/browser.mjs');
@@ -268,8 +276,8 @@ test('S3: archiving a brand keeps its spools quotable, so the two states stay in
   await page.reload();
   await settingsReady(page);
   await expect(marcas(page).getByLabel('Marca guardada').locator(`option[value="${brandA}"]`)).toHaveCount(0);
-  await expect(toggle(page, 'Prueba')).toHaveCount(0);
-  await expect(toggle(page, 'Otra')).toBeChecked();
+  await expect(switchFor(page, 'Prueba')).toHaveCount(0);
+  await expect(await toggle(page, 'Otra')).toBeChecked();
   // Its spools remain quotable: archiving withdraws nothing from the calculator.
   await page.goto('/');
   await calculatorReady(page);

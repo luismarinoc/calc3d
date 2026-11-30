@@ -20,17 +20,19 @@
 #spool-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 #spool-form .primary { grid-column: 1 / -1; max-width: 360px; }
 .spool-actions button:disabled, .brand-actions button:disabled { opacity: .55; }
-.brand-quoting { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 8px; }
-.brand-quoting h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
-.brand-quoting .hint { margin: 0 0 8px; }
-.brand-quoting-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 320px; overflow-y: auto; overflow-x: hidden; }
-.brand-quoting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; border-top: 1px solid var(--line); }
-.brand-quoting-row:first-child { border-top: 0; }
-.brand-quoting-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; flex: 1 1 auto; min-width: 0; margin: 0; cursor: pointer; }
-.brand-quoting-toggle input { width: auto; min-width: 24px; min-height: 24px; margin: 0; flex: none; cursor: pointer; }
-.brand-quoting-toggle input:disabled { opacity: .55; cursor: default; }
-.brand-quoting-name { min-width: 0; overflow-wrap: anywhere; }
-.brand-quoting-state { color: var(--muted); font-size: 12px; }
+/* The switch is a field of the brand editor, so it sits on the editor's own grid. `flex-direction`
+   is stated because `src/styles.css` lays every `label` out as a column, which would put the box
+   above its text instead of beside it. */
+#brand-form label.brand-quotable {
+  grid-column: 1 / -1; display: flex; flex-direction: row; align-items: center; gap: 10px;
+  min-height: 44px; margin: 0; width: auto; cursor: pointer;
+}
+#brand-form label.brand-quotable input {
+  width: auto; min-width: 24px; max-width: 24px; min-height: 24px; margin: 0; flex: none; cursor: pointer;
+}
+#brand-form label.brand-quotable input:disabled { opacity: .55; cursor: default; }
+#brand-quotable-text { min-width: 0; overflow-wrap: anywhere; font-weight: 570; }
+#brand-quotable-note { grid-column: 1 / -1; margin: 0; }
 .spool-actions .spool-picker-trigger { margin-top: 6px; }
 @media (max-width: 760px) { .spool-actions .spool-picker { grid-column: 1 / -1; } }
 @media (max-width: 480px) { .spool-actions .spool-picker { grid-column: 1; } }
