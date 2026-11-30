@@ -37,7 +37,7 @@
 .filament-dialog-search { padding: 12px 20px; border-bottom: 1px solid var(--line); }
 .filament-dialog input.filament-dialog-query {
   width: 100%; min-height: 44px; height: 44px; padding: 0 12px; font: inherit; font-size: 15px;
-  background: #303531; color: var(--text); border: 1px solid #666e65; border-radius: 6px;
+  background: #f0ede7; color: var(--text); border: 1px solid #aeaa9e; border-radius: 6px;
 }
 
 .filament-dialog-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 0; }
@@ -78,7 +78,7 @@
 .filament-dialog-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .filament-dialog-pill {
   display: inline-flex; align-items: center; gap: 4px; font-size: 12px;
-  background: #30342f; border: 1px solid var(--line); border-radius: 20px; padding: 2px 4px 2px 10px;
+  background: #f0ede7; border: 1px solid var(--line); border-radius: 20px; padding: 2px 4px 2px 10px;
 }
 .filament-dialog-pill-drop {
   background: none; border: 0; color: var(--muted); cursor: pointer;
@@ -102,8 +102,8 @@
   width: 100%; min-height: 56px; padding: 10px 16px; text-align: left; cursor: pointer;
   background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit;
 }
-.filament-dialog-row:hover { background: #39443e; }
-.filament-dialog-row[aria-selected="true"] { background: #39443e; box-shadow: inset 3px 0 0 var(--accent); }
+.filament-dialog-row:hover { background: #e6eae5; }
+.filament-dialog-row[aria-selected="true"] { background: #e6eae5; box-shadow: inset 3px 0 0 var(--accent); }
 .filament-dialog-samples { display: flex; align-items: center; gap: 6px; }
 .filament-dialog-text { min-width: 0; }
 .filament-dialog-name { display: block; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
@@ -121,8 +121,8 @@
 .filament-dialog-chosen { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .filament-dialog-actions { margin-left: auto; display: flex; gap: 8px; }
 .filament-dialog-actions button { min-height: 44px; padding: 8px 16px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; }
-.filament-dialog-actions .filament-dialog-cancel { background: none; color: var(--text); border: 1px solid #666e65; }
-.filament-dialog-actions .filament-dialog-confirm { background: var(--accent); color: #242824; border: 0; font-weight: 650; }
+.filament-dialog-actions .filament-dialog-cancel { background: none; color: var(--text); border: 1px solid #aeaa9e; }
+.filament-dialog-actions .filament-dialog-confirm { background: var(--accent); color: #e7e3da; border: 0; font-weight: 650; }
 .filament-dialog-actions button:disabled { opacity: .55; cursor: default; }
 
 .filament-dialog :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }

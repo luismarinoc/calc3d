@@ -81,7 +81,7 @@ test('Users shares the calculator theme without scoped CSS and stays readable on
   const css = await page.locator('link[rel="stylesheet"]').evaluateAll(async links =>
     (await Promise.all(links.map(link => fetch(link.href).then(response => response.text())))).join('\n'));
   expect(css).not.toContain('@scope');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(32, 35, 33)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('heading', { name: 'Usuarios', exact: true })).toHaveCSS('font-size', '21px');
   await expect(page.getByRole('heading', { name: 'Usuarios autorizados', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Solicitudes de acceso', exact: true })).toBeVisible();

@@ -43,7 +43,7 @@ async function paint(page) {
   });
 }
 
-test('logged-out entry is a dark, legible workshop surface with clear primary action', async ({ page }, info) => {
+test('logged-out entry is a light, legible workshop surface with clear primary action', async ({ page }, info) => {
   await page.goto('/login.html');
   await expect(page.locator('#login-status')).toHaveText('Inicia sesión para continuar.');
   await expect(page.locator('#google-login')).toBeVisible();
@@ -51,9 +51,13 @@ test('logged-out entry is a dark, legible workshop surface with clear primary ac
   const colors = await paint(page);
   console.log(`BEFORE/AFTER ${info.project.name} ${JSON.stringify(colors)}`);
   await page.screenshot({ path: info.outputPath('login-entry.png'), fullPage: true });
-  expect(colors.contrast.canvas[1]).toBeLessThan(.08);
-  expect(colors.contrast.muted[1]).toBeLessThan(.13);
-  expect(colors.contrast.input).toBeLessThan(.16);
+  // The surface is light: the canvas is the brightest, the card sits just under it and the field
+  // just under the card, so the three stay distinguishable instead of collapsing into one white.
+  expect(colors.contrast.canvas[1]).toBeGreaterThan(.85);
+  expect(colors.contrast.muted[1]).toBeGreaterThan(.8);
+  expect(colors.contrast.muted[1]).toBeLessThan(colors.contrast.canvas[1]);
+  expect(colors.contrast.input).toBeGreaterThan(.75);
+  expect(colors.contrast.input).toBeLessThan(colors.contrast.muted[1]);
   for (const pair of [colors.contrast.canvas, colors.contrast.muted, colors.contrast.button]) expect(contrast(...pair)).toBeGreaterThanOrEqual(4.5);
   expect(colors.headingSize / colors.bodySize).toBeGreaterThanOrEqual(2.25);
   expect(colors.heading - colors.top).toBeGreaterThan(60);
@@ -77,7 +81,7 @@ test('narrow entry keeps Google, optional password and brand reachable without s
   const colors = await paint(page);
   console.log(`NARROW ${info.project.name} ${JSON.stringify(colors)}`);
   await page.screenshot({ path: info.outputPath('login-phone.png'), fullPage: true });
-  expect(colors.contrast.canvas[1]).toBeLessThan(.08);
+  expect(colors.contrast.canvas[1]).toBeGreaterThan(.85);
   expect(colors.overflow).toBe(false);
   expect(colors.card.left).toBeGreaterThanOrEqual(0);
   expect(colors.card.right).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
