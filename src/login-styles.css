@@ -1,31 +1,31 @@
 /* Login-only skin: explicit fallbacks keep the entry usable when @scope is unsupported. */
 body.login-page {
-  --login-bg: #202321;
-  --login-panel: #292d2a;
-  --login-field: #303531;
-  --login-line: #454a45;
-  --login-text: #f2f0e8;
-  --login-muted: #c4c9c0;
-  --login-accent: #dcb98c;
-  --login-error: #ffd2c8;
+  --login-bg: #ffffff;
+  --login-panel: #f5f3ef;
+  --login-field: #f0ede7;
+  --login-line: #d6d2c8;
+  --login-text: #1b1d1a;
+  --login-muted: #55594f;
+  --login-accent: #7a4f14;
+  --login-error: #8c2f22;
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--login-bg);
   color: var(--login-text);
-  color-scheme: dark;
+  color-scheme: light;
   font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 @supports (color: oklch(50% 0.05 120)) {
   body.login-page {
-    --login-bg: oklch(25% 0.009 150);
-    --login-panel: oklch(29% 0.011 150);
-    --login-field: oklch(33% 0.013 150);
-    --login-line: oklch(42% 0.012 150);
-    --login-text: oklch(95% 0.009 95);
-    --login-muted: oklch(81% 0.012 150);
-    --login-accent: oklch(80% 0.075 75);
-    --login-error: oklch(90% 0.05 30);
+    --login-bg: oklch(100.0% 0.000 90);
+    --login-panel: oklch(96.5% 0.006 85);
+    --login-field: oklch(94.7% 0.009 85);
+    --login-line: oklch(86.4% 0.014 89);
+    --login-text: oklch(22.7% 0.006 135);
+    --login-muted: oklch(45.7% 0.017 125);
+    --login-accent: oklch(46.5% 0.091 69);
+    --login-error: oklch(44.1% 0.129 31);
   }
 }
 body.login-page *, body.login-page *::before, body.login-page *::after { box-sizing: border-box; }
@@ -89,7 +89,7 @@ body.login-page #login-status { margin: 26px 0 16px; color: var(--login-muted); 
 body.login-page #login-error { color: var(--login-error); overflow-wrap: anywhere; }
 body.login-page button { cursor: pointer; min-height: 48px; border-radius: 6px; padding: 10px 16px; font-weight: 700; }
 body.login-page button:disabled { opacity: .55; cursor: not-allowed; }
-body.login-page .primary { width: 100%; border: 1px solid var(--login-accent); background: var(--login-accent); color: #242824; }
+body.login-page .primary { width: 100%; border: 1px solid var(--login-accent); background: var(--login-accent); color: #e7e3da; }
 body.login-page .primary:not(:disabled):hover { background: var(--login-text); border-color: var(--login-text); }
 body.login-page .secondary { border: 1px solid var(--login-accent); background: transparent; color: var(--login-accent); }
 body.login-page .secondary:not(:disabled):hover { background: var(--login-field); }
@@ -97,7 +97,7 @@ body.login-page details { margin-top: 18px; border-top: 1px solid var(--login-li
 body.login-page summary { cursor: pointer; padding: 18px 0 8px; min-height: 44px; color: var(--login-accent); font-weight: 600; }
 body.login-page form { display: grid; gap: 16px; padding: 14px 0 4px; }
 body.login-page label { display: grid; gap: 6px; font-weight: 600; }
-body.login-page input { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #747e71; border-radius: 6px; background: var(--login-field); color: var(--login-text); }
+body.login-page input { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #aeaa9e; border-radius: 6px; background: var(--login-field); color: var(--login-text); }
 body.login-page #denied-actions { padding: 0; border: 0; color: var(--login-text); }
 body.login-page #denied-actions p { margin: 0 0 22px; }
 @media (max-width: 760px) {

@@ -12,15 +12,15 @@ export function createBrandSettings(onChange) {
   const edit = section.querySelector('#edit-brand');
   const fresh = section.querySelector('#new-brand');
   const archive = section.querySelector('#archive-brand');
-  const quoting = section.querySelector('#brand-quoting');
-  const quotingList = section.querySelector('#brand-quoting-list');
-  const quotingEmpty = section.querySelector('#brand-quoting-empty');
+  const quotable = section.querySelector('#brand-quotable');
+  const quotableRow = section.querySelector('.brand-quotable');
+  const quotableText = section.querySelector('#brand-quotable-text');
+  const quotableNote = section.querySelector('#brand-quotable-note');
   let source = null;
   let brands = null;
   let editing = null;
   let pending = false;
   let admin = false;
-  let rendered = '';
   let writing = null;
   const snapshot = () => brands ? [...brands] : [];
   function controls(selected = '') {
@@ -30,62 +30,35 @@ export function createBrandSettings(onChange) {
     for (const control of [select, edit, fresh, archive, ...form.elements]) control.disabled = brands === null || pending;
     edit.disabled = archive.disabled = brands === null || pending || !select.value;
     failure.hidden = brands !== null || !failure.textContent;
-    renderQuoting();
+    renderQuotable();
   }
-  /** Brands offered for quoting; the archive keeps its own, separate state and selector. */
-  const quotingBrands = () => (brands ?? []).filter(brand => !brand.archivedAt)
-    .sort((first, second) => first.name.localeCompare(second.name, 'es-CL'));
-  function quotingRow() {
-    const row = document.createElement('li');
-    row.className = 'brand-quoting-row';
-    const label = document.createElement('label');
-    label.className = 'brand-quoting-toggle';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('role', 'switch');
-    input.className = 'brand-quoting-switch';
-    input.setAttribute('aria-describedby', 'brand-quoting-note');
-    const name = document.createElement('span');
-    name.className = 'brand-quoting-name';
-    const state = document.createElement('span');
-    state.className = 'brand-quoting-state';
-    state.setAttribute('aria-hidden', 'true');
-    label.append(input, name);
-    row.append(label, state);
-    return row;
-  }
+  /** The brand the editor is currently pointed at, which is the one the switch decides about. */
+  const editedBrand = () => (brands ?? []).find(item => item.id === select.value && !item.archivedAt) ?? null;
   /**
-   * One switch per brand, named and worded as availability for quoting so it is never read as
-   * «Quitar marca»: that button archives the brand out of the maintenance lists, this decides
-   * whether its spools are offered. Only an administrator may write it, so a member gets no
-   * control the server would reject. Rebuilt only when the brand set changes, to keep focus.
+   * Availability for quoting is a property of the brand being edited, so it lives in the editor
+   * beside its name and colour rather than in a list of its own. It is never read as «Quitar
+   * marca»: that button archives the brand out of the maintenance lists, this decides whether its
+   * spools are offered. Only an administrator may write it, so a member gets no control the server
+   * would reject, and «Nueva marca» has nothing to decide about until it is saved.
    */
-  function renderQuoting() {
-    quoting.hidden = !admin;
-    if (!admin) { quotingList.replaceChildren(); rendered = ''; quotingEmpty.hidden = true; return; }
-    const list = quotingBrands();
-    const key = list.map(brand => `${brand.id}:${brand.name}`).join('|');
-    if (key !== rendered) { quotingList.replaceChildren(...list.map(() => quotingRow())); rendered = key; }
-    quotingEmpty.hidden = list.length > 0;
-    for (const [index, brand] of list.entries()) {
-      const row = quotingList.children[index];
-      const input = row.querySelector('input');
-      // While a write is pending the switch shows the decision being written, not the stale state.
-      const quotable = writing?.id === brand.id ? writing.next : brand.quotable !== false;
-      input.checked = quotable;
-      input.disabled = brands === null || pending;
-      input.dataset.brandId = brand.id;
-      input.setAttribute('aria-label', `Disponible para cotizar · ${brand.name}`);
-      row.dataset.brandId = brand.id;
-      row.dataset.quotable = String(quotable);
-      row.querySelector('.brand-quoting-name').textContent = brand.name;
-      row.querySelector('.brand-quoting-state').textContent = quotable
-        ? 'Disponible para cotizar' : 'No disponible para cotizar';
-    }
+  function renderQuotable() {
+    const brand = editedBrand();
+    const show = admin && !!brand;
+    quotableRow.hidden = !show;
+    quotableNote.hidden = !show;
+    if (!show) { quotable.checked = false; quotable.disabled = true; delete quotable.dataset.brandId; return; }
+    // While a write is pending the switch shows the decision being written, not the stale state.
+    const next = writing?.id === brand.id ? writing.next : brand.quotable !== false;
+    quotable.checked = next;
+    quotable.disabled = brands === null || pending;
+    quotable.dataset.brandId = brand.id;
+    quotable.dataset.quotable = String(next);
+    quotable.setAttribute('aria-label', `Disponible para cotizar · ${brand.name}`);
+    quotableText.textContent = next ? 'Disponible para cotizar' : 'No disponible para cotizar';
   }
   async function setQuotable(id, next) {
     const brand = brands?.find(item => item.id === id && !item.archivedAt);
-    if (!admin || !source || pending || !brand || brand.quotable === next) { renderQuoting(); return; }
+    if (!admin || !source || pending || !brand || brand.quotable === next) { renderQuotable(); return; }
     const current = source;
     const selected = select.value;
     pending = true; writing = { id: brand.id, next }; clearError(); controls(selected);
@@ -107,9 +80,10 @@ export function createBrandSettings(onChange) {
     } catch (error) { if (source === current) report(error.message); }
     finally { if (source === current) { pending = false; writing = null; controls(selected); } }
   }
-  quotingList.addEventListener('change', event => {
-    const input = event.target.closest?.('.brand-quoting-switch');
-    if (input) void setQuotable(input.dataset.brandId, input.checked);
+  quotable.addEventListener('change', () => {
+    const id = quotable.dataset.brandId;
+    if (id) void setQuotable(id, quotable.checked);
+    else renderQuotable();
   });
   function resetForm() { form.reset(); color.value = '#565c59'; editing = null; }
   function report(message, field) {
@@ -121,7 +95,10 @@ export function createBrandSettings(onChange) {
     for (const field of form.querySelectorAll('[aria-invalid]')) { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }
   }
   fresh.addEventListener('click', () => { clearError(); resetForm(); controls(); name.focus(); });
-  select.addEventListener('change', () => { edit.disabled = archive.disabled = !select.value; });
+  select.addEventListener('change', () => {
+    edit.disabled = archive.disabled = !select.value;
+    renderQuotable();
+  });
   archive.addEventListener('click', async () => {
     const brand = brands?.find(item => item.id === select.value && !item.archivedAt);
     if (!source || pending || !brand) return;
