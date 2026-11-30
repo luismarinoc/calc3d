@@ -11,7 +11,7 @@
 .filament-dialog {
   /* The fields never need the full width: a name, three facts and a price fit in 840px. */
   width: min(840px, 100%);
-  height: min(640px, 92vh);
+  height: min(760px, 92vh);
   max-width: min(840px, 100%);
   max-height: 92vh;
   padding: 0;
@@ -30,11 +30,11 @@
 }
 .filament-dialog-close:hover { color: var(--text); }
 
-.filament-dialog-head { padding: 14px 20px 0; }
+.filament-dialog-head { padding: 10px 20px 0; }
 .filament-dialog-head h2 { margin: 0 0 2px; font-size: 16px; font-weight: 650; }
 .filament-dialog-head p { margin: 0; color: var(--muted); font-size: 12px; max-width: 60ch; }
 
-.filament-dialog-search { padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.filament-dialog-search { padding: 9px 20px; border-bottom: 1px solid var(--line); }
 .filament-dialog input.filament-dialog-query {
   width: 100%; min-height: 44px; height: 44px; padding: 0 12px; font: inherit; font-size: 15px;
   background: #f0ede7; color: var(--text); border: 1px solid #aeaa9e; border-radius: 6px;
@@ -72,7 +72,7 @@
 .filament-dialog-results-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .filament-dialog-bar {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 16px; border-bottom: 1px solid var(--line);
+  padding: 7px 16px; border-bottom: 1px solid var(--line);
 }
 .filament-dialog-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .filament-dialog-pills { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -99,24 +99,26 @@
 .filament-dialog-empty { margin: 0; padding: 20px 16px; color: var(--muted); font-size: 13px; }
 .filament-dialog-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center;
-  width: 100%; min-height: 56px; padding: 10px 16px; text-align: left; cursor: pointer;
+  width: 100%; min-height: 34px; padding: 4px 16px; text-align: left; cursor: pointer;
   background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit;
 }
 .filament-dialog-row:hover { background: #e6eae5; }
 .filament-dialog-row[aria-selected="true"] { background: #e6eae5; box-shadow: inset 3px 0 0 var(--accent); }
 .filament-dialog-samples { display: flex; align-items: center; gap: 6px; }
-.filament-dialog-text { min-width: 0; }
-.filament-dialog-name { display: block; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
-/* Hidden from sight, kept in the text: the two lines separate the name from its facts visually,
-   while the row's text content stays the catalogue's canonical "name · material · brand" label.
-   Clipped rather than `display: none` so the text survives extraction and copy-paste. */
-.filament-dialog-sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.filament-dialog-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+/* One line per result, so a laptop shows a useful slice of a 1.127-spool catalogue instead of a
+   handful. The name leads, its facts follow in the same line, and the whole line ellipsises
+   rather than wrapping, which would put the rows back at two lines each. */
+.filament-dialog-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filament-dialog-name { display: inline; font-size: 13px; line-height: 1.3; }
+/* The separator the catalogue's canonical "name · material · brand" label needs. It used to be
+   clipped because the two parts were stacked; sharing one line, it simply reads. */
+.filament-dialog-sep { color: var(--muted); }
+.filament-dialog-meta { display: inline; font-size: 12px; color: var(--muted); }
 .filament-dialog-price { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .filament-dialog-foot {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 12px 20px; border-top: 1px solid var(--line);
+  padding: 9px 20px; border-top: 1px solid var(--line);
 }
 .filament-dialog-chosen { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .filament-dialog-actions { margin-left: auto; display: flex; gap: 8px; }

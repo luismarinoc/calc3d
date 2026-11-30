@@ -1,5 +1,4 @@
 import { createFilamentSample } from './filament-color.mjs';
-import { filamentSample } from '../domain/filament-colors.mjs';
 import { searchFilaments } from '../domain/filament-search.mjs';
 
 /**
@@ -174,9 +173,9 @@ export function createFilamentPickerDialog(select, {
       name.textContent = item.name || item.label;
       const meta = document.createElement('span');
       meta.className = 'filament-dialog-meta';
-      const sample = filamentSample(item);
-      meta.textContent = [item.material, item.brand?.trim() || 'Sin marca',
-        item.filamentColor || null, sample.approximate ? 'muestra aproximada' : null]
+      /* «muestra aproximada» is not repeated here: the sample beside the row already says
+         «Aprox.», and on a single line the repetition pushed the name out of view. */
+      meta.textContent = [item.material, item.brand?.trim() || 'Sin marca', item.filamentColor || null]
         .filter(Boolean).join(' · ');
       /* The row is laid out as two lines, but its text content stays the catalogue's canonical
          label, the one `formatRow` builds by joining with " · ". Copy-paste, text extraction and

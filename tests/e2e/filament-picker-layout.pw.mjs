@@ -24,6 +24,44 @@ async function openDialog(page, remote) {
   return page.locator('.calculator-spool-picker dialog.filament-dialog');
 }
 
+/** A catalogue big enough that how many rows fit on one screen actually matters. */
+async function openBigDialog(page, remote) {
+  remote.brands = [brand(remote.user.id, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'BAMBU LAB', '#15A61C', ['bambu lab']),
+    brand(remote.user.id, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'ESUN', '#6633FF', ['esun'])];
+  const materials = ['PLA', 'ABS', 'PETG', 'ASA'];
+  remote.profiles = Array.from({ length: 40 }, (_unused, index) => profile(
+    `cccccccc-cccc-4ccc-8ccc-${String(index).padStart(12, '0')}`,
+    index % 2 ? 'ESUN' : 'BAMBU LAB',
+    `Filamento ${materials[index % 4]} número ${index} de un kilo`,
+    materials[index % 4], remote.user.id));
+  await signIn(page);
+  await page.goto('/');
+  const trigger = page.locator('.calculator-spool-picker .spool-picker-trigger');
+  await expect(trigger).toBeVisible({ timeout: 5000 });
+  await trigger.click();
+  return page.locator('.calculator-spool-picker dialog.filament-dialog');
+}
+
+test('a result row is one line, so a laptop screen shows at least twelve filaments at once', async ({ page, remote }) => {
+  const dialog = await openBigDialog(page, remote);
+  const row = dialog.locator('.filament-dialog-row').first();
+  await expect(row).toBeVisible();
+
+  // One line: the name and its facts share a vertical centre instead of stacking.
+  const name = row.locator('.filament-dialog-name');
+  const meta = row.locator('.filament-dialog-meta');
+  const [nameBox, metaBox] = [await name.boundingBox(), await meta.boundingBox()];
+  const centre = (b) => b.y + b.height / 2;
+  expect(Math.abs(centre(nameBox) - centre(metaBox))).toBeLessThanOrEqual(4);
+
+  // The separator the canonical label needs is visible now that both parts share the line.
+  await expect(row.locator('.filament-dialog-sep')).toBeVisible();
+
+  const list = await dialog.locator('.filament-dialog-results').boundingBox();
+  const rowBox = await row.boundingBox();
+  expect(Math.floor(list.height / rowBox.height)).toBeGreaterThanOrEqual(12);
+});
+
 test('a facet row reads as one horizontal line: box, name and count side by side', async ({ page, remote }) => {
   const dialog = await openDialog(page, remote);
   const row = dialog.locator('.filament-dialog-option').first();
