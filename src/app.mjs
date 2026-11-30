@@ -5,6 +5,7 @@ import { buildSpoolCatalog } from './ui/spool-catalog.mjs';
 import { orderSpoolsForDisplay } from './ui/spool-order.mjs';
 import { historicalSpool, selectedSpool } from './ui/spool-selection.mjs';
 import { createBrandProfilePicker } from './ui/brand-profile-picker.mjs';
+import { createFilamentPickerDialog } from './ui/filament-picker-dialog.mjs';
 
 const form = document.querySelector('#quote-form');
 const clientFields = { name: document.querySelector('#client-name'), phone: document.querySelector('#client-phone'), email: document.querySelector('#client-email') };
@@ -20,10 +21,14 @@ function setClient(client = {}) {
   showClient(Object.values(values).some(Boolean));
 }
 const spoolSelect = form.elements.namedItem('spoolId');
-const spoolPicker = createBrandProfilePicker(spoolSelect, {
+/* A catalogue of 1.127 spools cannot be chosen from a list, so the calculator opens a dialog with
+   a search field and facet counts. The native select still owns the selection identity. */
+const spoolPicker = createFilamentPickerDialog(spoolSelect, {
   root: document.querySelector('.calculator-spool-picker'),
-  listId: 'calculator-spool-picker-list', label: 'Bobina de prueba', listLabel: 'Bobinas de prueba',
+  listId: 'calculator-spool-picker-list',
+  label: 'Bobina de prueba',
   formatRow: item => item.label,
+  describe: item => spoolPriceShort(item),
 });
 const printerSelect = form.elements.namedItem('printerProfile');
 let repositories;
@@ -127,6 +132,10 @@ function spoolPrice(spool) {
   if (!Number.isFinite(price) || !Number.isFinite(weight) || weight <= 0) return '';
   const perGram = price / weight;
   return ` · ${currency.format(perGram * 1000)}/kg · ${currencyPerGram.format(perGram)}/g`;
+}
+/** The same administrator-only figure as `spoolPrice`, without the leading separator. */
+function spoolPriceShort(spool) {
+  return spoolPrice(spool).replace(/^ · /, '');
 }
 function describeSpool() {
   const spool = catalog.find(item => item.id === spoolSelect.value);
@@ -258,6 +267,21 @@ function selectFilamentSpool(index, value) {
   }
   spool.value = value;
 }
+/* Each extra row chooses from the same dialog as row 1. Emptying a row is what removes it, and
+   the row's own "Quitar filamento" button already does that, so the dialog offers no empty option. */
+const filamentPickers = new Map(filamentIndexes.flatMap((index) => {
+  const { spool } = filamentControls(index);
+  const root = spool?.closest('.spool-picker');
+  if (!spool || !root) return [];
+  return [[index, createFilamentPickerDialog(spool, {
+    root,
+    listId: `filament-row-${index}-picker-list`,
+    label: `Bobina del filamento ${index}`,
+    title: `Elegir el filamento ${index}`,
+    formatRow: item => item.label,
+    describe: item => spoolPriceShort(item),
+  })]];
+}));
 /** The extra rows read the same catalog as `spoolId`, in the same display order. */
 function refreshFilamentOptions() {
   for (const index of filamentIndexes) {
@@ -268,6 +292,7 @@ function refreshFilamentOptions() {
     spool.add(new Option('Sin bobina adicional', ''));
     for (const item of orderSpoolsForDisplay(catalog)) spool.add(new Option(item.label, item.id));
     spool.value = [...spool.options].some((option) => option.value === chosen) ? chosen : '';
+    filamentPickers.get(index)?.render(orderSpoolsForDisplay(catalog), !catalog.length);
   }
 }
 function syncFilamentRows() {

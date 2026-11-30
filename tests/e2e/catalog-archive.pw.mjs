@@ -78,6 +78,8 @@ test('S9 brand removal cancels without a write, then hides brand after reload bu
   expect(await remoteRows(page, 'spool_profiles')).toEqual(before.profiles);
   expect(await remoteRows(page, 'purchases')).toEqual(before.purchases);
   expect(await remoteRows(page, 'spools')).toEqual(before.spools);
+  // The filament picker is a modal dialog: its backdrop swallows clicks until it is dismissed.
+  await page.keyboard.press('Escape');
   await inspectHistory(page, quote);
   expect(await remoteQuotes(page)).toHaveLength(1);
   expect(remote.quotes).toEqual(before.quotes);
@@ -106,6 +108,8 @@ test('S9 profile removal cancels, then disappears from Settings and new Calculat
   await expect(page.locator(`#calculator-spool-picker-list [data-id="profile:${profileId}"]`)).toHaveCount(0);
   await expect(page.locator(`#calculator-spool-picker-list [data-id="profile:${secondId}"]`)).toContainText('Prueba');
   await expect(page.locator('#calculator-spool-picker-list [data-id="purchase:bought-1"]')).toBeVisible();
+  // The filament picker is a modal dialog: its backdrop swallows clicks until it is dismissed.
+  await page.keyboard.press('Escape');
   await inspectHistory(page, quote);
   expect((await remoteRows(page, 'spool_profiles')).find(row => row.id === profileId)).toMatchObject({
     brand_id: brandId, purchase_price: 12000, net_weight_grams: 1000, revision: 2, archived_at: stamp });

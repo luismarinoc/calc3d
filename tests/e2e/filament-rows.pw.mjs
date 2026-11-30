@@ -7,6 +7,15 @@ import { setPrinterCosts } from './printer-fixtures.mjs';
 // mode and cleared when a historical copy is opened — the same two defects
 // `workmanship-isolation.pw.mjs` and `shipping-packaging.pw.mjs` pin (Log L13).
 const row = (page, label) => page.locator('#result-content .result-row').filter({ has: page.getByText(label, { exact: true }) });
+/** An extra row chooses its bobina through the same search dialog row 1 uses. */
+async function pickRowSpool(page, index, label) {
+  await page.locator(`#filament-row-${index} .spool-picker-trigger`).click();
+  const dialog = page.locator(`#filament-row-${index}`).locator('dialog.filament-dialog');
+  // One click chooses and closes the dialog; the confirm button belongs to the keyboard path only.
+  await dialog.locator(`#filament-row-${index}-picker-list [role="option"]`)
+    .filter({ hasText: label }).click();
+  await expect(dialog).toBeHidden();
+}
 const extraRows = [2, 3, 4];
 const extraInputs = extraRows.flatMap(index => [`filamentSpoolId${index}`, `filamentGrams${index}`]);
 
@@ -115,10 +124,11 @@ test('a second filament raises the material and the total at its own price', asy
   await expect(page.locator('#amount-material')).not.toContainText('colores');
 
   await page.locator('#add-filament').click();
-  // The extra row offers the same catalogue the first row uses, plus the empty choice.
-  await expect(page.locator('#filamentSpoolId2 option')).toHaveText(
-    ['Sin bobina adicional', 'PETG 1 kg · PETG · Prueba', 'PLA rojo · PLA · Prueba']);
-  await page.locator('#filamentSpoolId2').selectOption({ label: 'PLA rojo · PLA · Prueba' });
+  // The extra row offers the same catalogue the first row uses, through the same dialog. The
+  // empty choice is gone on purpose: the row's own "Quitar filamento" button removes it.
+  await expect(page.locator('#filament-row-2-picker-list [role="option"]')).toHaveText(
+    ['PETG 1 kg · PETG · Prueba', 'PLA rojo · PLA · Prueba']);
+  await pickRowSpool(page, 2, 'PLA rojo · PLA · Prueba');
   await page.locator('#filamentGrams2').fill('100');
   // 294 g at 22 CLP/g plus 100 g at 30 CLP/g, and the allowance follows the whole material.
   await expect(row(page, 'Material').locator('strong')).toHaveText('$9.468');
@@ -215,7 +225,7 @@ test('a reference copy saved with two filaments reopens with both', async ({ pag
   await addSpoolProfile(page, remote, secondProfile);
   await baseline(page);
   await page.locator('#add-filament').click();
-  await page.locator('#filamentSpoolId2').selectOption({ label: 'PLA rojo · PLA · Prueba' });
+  await pickRowSpool(page, 2, 'PLA rojo · PLA · Prueba');
   await page.locator('#filamentGrams2').fill('100');
   await expect(row(page, 'Costo total').locator('strong')).toHaveText('$10.875');
   const secondSpool = await page.locator('#filamentSpoolId2').inputValue();
