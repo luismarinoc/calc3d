@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calc3D · Elegir filamento · Filtros al lado</title>
+<style>
+:root{
+  --bg:#202321; --panel:#292d2a; --line:#454a45; --text:#f2f0e8; --muted:#b9beb8;
+  --accent:#dcb98c; --error:#ffd2c8; --control:#303531; --control-border:#666e65;
+  --notice:#30342f; --accent-text:#242824;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg); color:var(--text); font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:4px}
+.scrim{position:fixed; inset:0; background:#14161599; display:grid; place-items:center; padding:20px}
+/* The fields never need the full width: a name, three facts and a price fit in 840px, and a
+   narrower dialog keeps the eye travelling a short line instead of a wide empty one. */
+.dialog{
+  width:min(840px,100%); height:min(640px,92vh); background:var(--panel); border:1px solid var(--line);
+  border-radius:8px; display:grid; grid-template-rows:auto auto 1fr auto; overflow:hidden; position:relative;
+}
+.close{position:absolute; top:12px; right:16px; background:none; border:0; color:var(--muted); font-size:20px; min-width:44px; min-height:44px; cursor:pointer; border-radius:6px}
+.close:hover{color:var(--text)}
+.head{padding:16px 20px 0}
+.head h1{font-size:16px; font-weight:650; margin:0 0 2px}
+.head p{margin:0; color:var(--muted); font-size:12px}
+.search-wrap{padding:14px 20px 12px; position:relative; border-bottom:1px solid var(--line)}
+.search{width:100%; min-height:46px; background:var(--control); color:var(--text); border:1px solid var(--control-border); border-radius:6px; padding:0 12px 0 38px; font:inherit; font-size:15px}
+.search-wrap svg{position:absolute; left:32px; top:calc(50% + 1px); transform:translateY(-50%); opacity:.7}
+
+.body{display:grid; grid-template-columns:200px minmax(0,1fr); min-height:0}
+/* Facets are computed from what is actually in the result, with their counts. */
+.facets{border-right:1px solid var(--line); overflow-y:auto; padding:14px 0}
+.facet{padding:0 16px 14px}
+.facet h2{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 8px; font-weight:700}
+.facet label{display:flex; align-items:center; gap:8px; min-height:32px; font-size:13px; cursor:pointer}
+.facet input{width:16px; height:16px; accent-color:var(--accent); flex:none}
+.facet .n{margin-left:auto; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums}
+.facet .swatch{width:14px; height:14px; border-radius:50%; border:1px solid var(--line); flex:none}
+.facet .swatch.unknown{border-radius:3px; background:repeating-linear-gradient(45deg,var(--control),var(--control) 3px,var(--line) 3px,var(--line) 6px)}
+.facet .link{background:none; border:0; color:var(--accent); font:inherit; font-size:12px; padding:4px 0; cursor:pointer; min-height:32px}
+.facet + .facet{border-top:1px solid var(--line); padding-top:14px}
+
+.results-wrap{display:grid; grid-template-rows:auto 1fr; min-height:0}
+.bar{display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap}
+.bar .count{font-size:12px; color:var(--muted)}
+.bar .count b{color:var(--text); font-variant-numeric:tabular-nums}
+.pill{display:inline-flex; align-items:center; gap:6px; background:var(--notice); border:1px solid var(--line); border-radius:20px; padding:3px 6px 3px 10px; font-size:12px}
+.pill button{background:none; border:0; color:var(--muted); cursor:pointer; min-width:24px; min-height:24px; border-radius:50%; font-size:13px}
+.pill button:hover{color:var(--text)}
+.bar .sort{margin-left:auto; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted)}
+.bar select{min-height:34px; background:var(--control); color:var(--text); border:1px solid var(--control-border); border-radius:6px; padding:0 8px; font:inherit; font-size:12px}
+.results{overflow-y:auto}
+.row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--line); color:var(--text); font:inherit; padding:11px 16px; cursor:pointer; min-height:56px}
+.row:hover,.row:focus-visible{background:var(--notice)}
+.row[aria-selected="true"]{background:var(--notice); box-shadow:inset 3px 0 0 var(--accent)}
+.samples{display:flex; align-items:center; gap:6px}
+.brand-chip{width:10px; height:22px; border-radius:3px; border:1px solid var(--line)}
+.filament{width:22px; height:22px; border-radius:50%; border:1px solid var(--line)}
+.filament.unknown{background:repeating-linear-gradient(45deg,var(--control),var(--control) 4px,var(--line) 4px,var(--line) 8px)}
+.row .name{display:block; font-size:13px; line-height:1.3}
+.row .meta{display:block; font-size:11px; color:var(--muted); margin-top:2px}
+.row .price{text-align:right; font-variant-numeric:tabular-nums; font-size:13px; white-space:nowrap}
+.row .price small{display:block; font-size:11px; color:var(--muted)}
+.foot{display:flex; align-items:center; gap:12px; padding:12px 20px; border-top:1px solid var(--line)}
+.foot .chosen{font-size:12px; color:var(--muted)}
+.foot .chosen b{color:var(--text)}
+.foot .actions{margin-left:auto; display:flex; gap:8px}
+.btn{min-height:44px; border-radius:6px; font:inherit; font-size:13px; padding:0 16px; cursor:pointer}
+.secondary{background:none; color:var(--text); border:1px solid var(--control-border)}
+.primary{background:var(--accent); color:var(--accent-text); border:0; font-weight:650}
+/* Stack only when the viewport can no longer hold facets beside a readable result line. */
+@media (max-width:720px){
+  .body{grid-template-columns:minmax(0,1fr)}
+  .facets{border-right:0; border-bottom:1px solid var(--line); display:flex; gap:0; overflow-x:auto; padding:10px 0}
+  .facet{min-width:180px; padding-bottom:0}
+  .facet + .facet{border-top:0; border-left:1px solid var(--line); padding-top:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+<div class="scrim">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="t2">
+    <button class="close" type="button" aria-label="Cerrar">×</button>
+    <div class="head">
+      <h1 id="t2">Elegir filamento</h1>
+      <p>Filtrá por marca, material o color. Los contadores muestran lo que queda disponible.</p>
+    </div>
+    <div class="search-wrap">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#b9beb8" stroke-width="1.6" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path>
+      </svg>
+      <input class="search" type="search" placeholder="Buscar por nombre, marca, material o código…" aria-label="Buscar filamento">
+    </div>
+
+    <div class="body">
+      <div class="facets">
+        <div class="facet">
+          <h2>Marca</h2>
+          <label><input type="checkbox" checked> ESUN <span class="n">359</span></label>
+          <label><input type="checkbox"> BAMBU LAB <span class="n">168</span></label>
+          <label><input type="checkbox"> ELEGOO <span class="n">159</span></label>
+          <label><input type="checkbox"> CREALITY <span class="n">157</span></label>
+          <label><input type="checkbox"> TODOTONER.CL <span class="n">144</span></label>
+          <button class="link" type="button">Ver las 10 marcas</button>
+        </div>
+        <div class="facet">
+          <h2>Material</h2>
+          <label><input type="checkbox" checked> PLA <span class="n">249</span></label>
+          <label><input type="checkbox"> PETG <span class="n">41</span></label>
+          <label><input type="checkbox"> ABS <span class="n">28</span></label>
+          <label><input type="checkbox"> TPU <span class="n">14</span></label>
+          <label><input type="checkbox"> ASA <span class="n">8</span></label>
+          <button class="link" type="button">Ver los 12 materiales</button>
+        </div>
+        <div class="facet">
+          <h2>Color</h2>
+          <label><input type="checkbox"> <span class="swatch" style="background:#2b2b2b"></span> Negro <span class="n">17</span></label>
+          <label><input type="checkbox"> <span class="swatch" style="background:#4a7a4e"></span> Verde <span class="n">14</span></label>
+          <label><input type="checkbox"> <span class="swatch" style="background:#8a8d88"></span> Gris <span class="n">12</span></label>
+          <label><input type="checkbox"> <span class="swatch" style="background:#3d5e8c"></span> Azul <span class="n">11</span></label>
+          <label><input type="checkbox"> <span class="swatch unknown"></span> Arcoiris <span class="n">8</span></label>
+          <button class="link" type="button">Ver todos los colores</button>
+        </div>
+      </div>
+
+      <div class="results-wrap">
+        <div class="bar">
+          <span class="count"><b>249</b> de 1.127</span>
+          <span class="pill">ESUN <button type="button" aria-label="Quitar filtro ESUN">×</button></span>
+          <span class="pill">PLA <button type="button" aria-label="Quitar filtro PLA">×</button></span>
+          <span class="sort"><label for="sort2">Orden</label>
+            <select id="sort2"><option>Nombre</option><option>Precio por gramo</option><option>Marca</option></select>
+          </span>
+        </div>
+        <div class="results" role="listbox" aria-label="Filamentos">
+          <button class="row" role="option" aria-selected="true" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#2b2b2b"></span></span>
+            <span><span class="name">Filamento PLA Negro 1kg Esun</span><span class="meta">PLA · ESUN · Negro · 1.000 g</span></span>
+            <span class="price">$13.890/kg<small>$13,89/g</small></span>
+          </button>
+          <button class="row" role="option" aria-selected="false" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#f4f1e8"></span></span>
+            <span><span class="name">Filamento PLA Blanco 1kg Esun</span><span class="meta">PLA · ESUN · Blanco · 1.000 g</span></span>
+            <span class="price">$13.890/kg<small>$13,89/g</small></span>
+          </button>
+          <button class="row" role="option" aria-selected="false" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#8d2f2a"></span></span>
+            <span><span class="name">Filamento PLA Rojo 1kg Esun</span><span class="meta">PLA · ESUN · Rojo · 1.000 g</span></span>
+            <span class="price">$13.890/kg<small>$13,89/g</small></span>
+          </button>
+          <button class="row" role="option" aria-selected="false" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#3d5e8c"></span></span>
+            <span><span class="name">Filamento PLA Azul 1kg Esun</span><span class="meta">PLA · ESUN · Azul · 1.000 g</span></span>
+            <span class="price">$13.890/kg<small>$13,89/g</small></span>
+          </button>
+          <button class="row" role="option" aria-selected="false" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#4a7a4e"></span></span>
+            <span><span class="name">Filamento PLA Verde 1kg Esun</span><span class="meta">PLA · ESUN · Verde · 1.000 g</span></span>
+            <span class="price">$13.890/kg<small>$13,89/g</small></span>
+          </button>
+          <button class="row" role="option" aria-selected="false" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament unknown" title="Sin muestra representable"></span></span>
+            <span><span class="name">Filamento PLA Arcoiris 1kg Esun</span><span class="meta">PLA · ESUN · Arcoiris / Rainbow · sin muestra representable</span></span>
+            <span class="price">$15.490/kg<small>$15,49/g</small></span>
+          </button>
+          <button class="row" role="option" aria-selected="false" type="button">
+            <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#b9a06a"></span></span>
+            <span><span class="name">Filamento PLA Dorado 1kg Esun</span><span class="meta">PLA · ESUN · Dorado · 1.000 g</span></span>
+            <span class="price">$14.490/kg<small>$14,49/g</small></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <span class="chosen">Elegida: <b>Filamento PLA Negro 1kg Esun</b> · $13,89/g</span>
+      <div class="actions">
+        <button class="btn secondary" type="button">Cancelar</button>
+        <button class="btn primary" type="button">Usar esta bobina</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

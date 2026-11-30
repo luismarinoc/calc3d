@@ -197,6 +197,8 @@ test('S6: stored brand ID and normalized legacy aliases resolve current purchase
     await expect(option).toContainText('Marca Vigente');
     await expect(option.locator('.brand-chip')).toHaveCSS('background-color', 'rgb(187, 68, 34)');
   }
+  // The filament picker is a modal dialog: its backdrop swallows clicks until it is dismissed.
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Historial' }).click();
   await page.getByRole('button', { name: 'Abrir copia' }).click();
   await expect(page.locator('#spoolId')).toHaveValue('purchase:purchase-visual');

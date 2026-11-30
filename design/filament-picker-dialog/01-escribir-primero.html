@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calc3D · Elegir filamento · Escribir primero</title>
+<style>
+:root{
+  --bg:#202321; --panel:#292d2a; --line:#454a45; --text:#f2f0e8; --muted:#b9beb8;
+  --accent:#dcb98c; --error:#ffd2c8; --control:#303531; --control-border:#666e65;
+  --notice:#30342f; --accent-text:#242824;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg); color:var(--text); font:14px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+:focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:4px}
+
+/* Page behind the dialog, dimmed. */
+.behind{padding:20px 24px; filter:saturate(.6)}
+.behind .section{display:grid; grid-template-columns:148px minmax(0,1fr); gap:20px; opacity:.45}
+.behind .eyebrow{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+.behind h2{font-size:14px; font-weight:650; margin:2px 0 0}
+.behind .amount{display:block; margin-top:8px; color:var(--accent); font-size:16px; font-weight:700}
+.behind .field{display:block; font-size:12px; color:var(--muted); margin-bottom:10px}
+.behind .control{margin-top:4px; min-height:44px; background:var(--control); border:1px solid var(--control-border); border-radius:6px; display:flex; align-items:center; gap:10px; padding:0 12px; color:var(--text); font-size:13px}
+.scrim{position:fixed; inset:0; background:#14161599; display:grid; place-items:center; padding:24px}
+
+dialog,.dialog{
+  width:min(820px,100%); max-height:88vh; background:var(--panel); color:var(--text);
+  border:1px solid var(--line); border-radius:8px; padding:0; display:flex; flex-direction:column; overflow:hidden;
+}
+.dialog-head{padding:16px 20px 0}
+.dialog-head h1{font-size:16px; font-weight:650; margin:0 0 2px}
+.dialog-head p{margin:0; color:var(--muted); font-size:12px}
+.close{position:absolute; top:12px; right:16px; background:none; border:0; color:var(--muted); font-size:20px; min-width:44px; min-height:44px; cursor:pointer; border-radius:6px}
+.close:hover{color:var(--text)}
+.search-wrap{padding:14px 20px 10px; position:relative}
+.search{
+  width:100%; min-height:48px; background:var(--control); color:var(--text);
+  border:1px solid var(--accent); border-radius:6px; padding:0 12px 0 38px; font:inherit; font-size:15px;
+}
+.search-wrap svg{position:absolute; left:32px; top:50%; transform:translateY(-50%); opacity:.7}
+
+/* Filters stay compact until they are needed. */
+.chips{display:flex; flex-wrap:wrap; gap:6px; padding:0 20px 12px; align-items:center}
+.chip{
+  background:var(--control); color:var(--text); border:1px solid var(--control-border);
+  border-radius:20px; min-height:34px; padding:0 12px; font:inherit; font-size:12px; cursor:pointer;
+  display:inline-flex; align-items:center; gap:6px;
+}
+.chip[aria-pressed="true"]{border-color:var(--accent); color:var(--accent)}
+.chip .n{color:var(--muted); font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"] .n{color:var(--accent)}
+.chips .sep{width:1px; height:20px; background:var(--line); margin:0 4px}
+.chips .more{background:none; border:0; color:var(--accent); font:inherit; font-size:12px; min-height:34px; padding:0 6px; cursor:pointer}
+.count{padding:0 20px 8px; font-size:12px; color:var(--muted)}
+.count b{color:var(--text); font-variant-numeric:tabular-nums}
+
+.results{overflow-y:auto; border-top:1px solid var(--line)}
+.row{
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center;
+  width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--line);
+  color:var(--text); font:inherit; padding:11px 20px; cursor:pointer; min-height:56px;
+}
+.row:hover,.row:focus-visible{background:var(--notice)}
+.row[aria-selected="true"]{background:var(--notice); box-shadow:inset 3px 0 0 var(--accent)}
+.samples{display:flex; align-items:center; gap:6px}
+.brand-chip{width:10px; height:22px; border-radius:3px; border:1px solid var(--line)}
+.filament{width:22px; height:22px; border-radius:50%; border:1px solid var(--line)}
+.filament.unknown{background:repeating-linear-gradient(45deg,var(--control),var(--control) 4px,var(--line) 4px,var(--line) 8px)}
+.row .name{display:block; font-size:13px; line-height:1.3}
+.row .meta{display:block; font-size:11px; color:var(--muted); margin-top:2px}
+.row .price{text-align:right; font-variant-numeric:tabular-nums; font-size:13px; white-space:nowrap}
+.row .price small{display:block; font-size:11px; color:var(--muted)}
+mark{background:none; color:var(--accent); font-weight:650}
+
+.dialog-foot{display:flex; align-items:center; gap:12px; padding:12px 20px; border-top:1px solid var(--line)}
+.hint{color:var(--muted); font-size:12px; margin:0}
+.kbd{border:1px solid var(--control-border); border-radius:4px; padding:1px 5px; font-size:11px; color:var(--muted)}
+.dialog-foot .actions{margin-left:auto; display:flex; gap:8px}
+.btn{min-height:44px; border-radius:6px; font:inherit; font-size:13px; padding:0 16px; cursor:pointer}
+.secondary{background:none; color:var(--text); border:1px solid var(--control-border)}
+.primary{background:var(--accent); color:var(--accent-text); border:0; font-weight:650}
+@media (max-width:750px){
+  .scrim{padding:0}
+  .dialog{width:100%; max-height:100vh; border-radius:0; border:0}
+  .row{grid-template-columns:auto minmax(0,1fr)}
+  .row .price{grid-column:2; text-align:left}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+</style>
+</head>
+<body>
+<main class="behind" aria-hidden="true">
+  <div class="section">
+    <div><span class="eyebrow">02</span><h2>Material</h2><span class="amount">$776</span></div>
+    <div>
+      <span class="field">Bobina de prueba
+        <span class="control"><span class="filament" style="background:#e8e6df"></span> Filamento PLA Mate Blanco 1kg TODOTONER.CL · PLA · TODOTONER.CL · Blanco</span>
+      </span>
+      <span class="field">Gramos consumidos · g<span class="control">74</span></span>
+    </div>
+  </div>
+</main>
+
+<div class="scrim">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" style="position:relative">
+    <button class="close" type="button" aria-label="Cerrar">×</button>
+    <div class="dialog-head">
+      <h1 id="dlg-title">Elegir filamento</h1>
+      <p>1.127 bobinas en el catálogo. Escribí para encontrarla.</p>
+    </div>
+
+    <div class="search-wrap">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#b9beb8" stroke-width="1.6" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path>
+      </svg>
+      <input class="search" type="search" value="mate blanco" aria-label="Buscar por nombre, marca, material o código" autofocus>
+    </div>
+
+    <div class="chips" role="group" aria-label="Filtros">
+      <button class="chip" type="button" aria-pressed="true">ESUN <span class="n">6</span></button>
+      <button class="chip" type="button" aria-pressed="false">TODOTONER.CL <span class="n">3</span></button>
+      <button class="chip" type="button" aria-pressed="false">CREALITY <span class="n">2</span></button>
+      <span class="sep"></span>
+      <button class="chip" type="button" aria-pressed="false">PLA <span class="n">9</span></button>
+      <button class="chip" type="button" aria-pressed="false">PETG <span class="n">2</span></button>
+      <button class="more" type="button">Más material y color…</button>
+    </div>
+
+    <p class="count"><b>6</b> de 1.127 · marca ESUN · «mate blanco»</p>
+
+    <div class="results" role="listbox" aria-label="Filamentos">
+      <button class="row" role="option" aria-selected="true" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#f4f1e8"></span></span>
+        <span><span class="name">Filamento PLA <mark>Mate Blanco</mark> Leche 1kg Esun</span><span class="meta">PLA Mate · ESUN · Blanco Leche · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+      <button class="row" role="option" aria-selected="false" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#d8d4c8"></span></span>
+        <span><span class="name">Filamento PLA <mark>Mate</mark> Gris Oscuro 1kg Esun</span><span class="meta">PLA Mate · ESUN · Gris Leche · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+      <button class="row" role="option" aria-selected="false" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#a9c3dd"></span></span>
+        <span><span class="name">Filamento PLA <mark>Mate</mark> Azul Claro 1kg Esun</span><span class="meta">PLA Mate · ESUN · Azul Leche · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+      <button class="row" role="option" aria-selected="false" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#e4d7a8"></span></span>
+        <span><span class="name">Filamento PLA <mark>Mate</mark> Amarillo Almendra 1kg Esun</span><span class="meta">PLA Mate · ESUN · Amarillo Leche · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+      <button class="row" role="option" aria-selected="false" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament unknown" title="Sin muestra representable"></span></span>
+        <span><span class="name">Filamento PLA <mark>Mate</mark> Arcoiris 1kg Esun</span><span class="meta">PLA Mate · ESUN · Arcoiris / Rainbow · sin muestra representable</span></span>
+        <span class="price">$15.490/kg<small>$15,49/g</small></span>
+      </button>
+      <button class="row" role="option" aria-selected="false" type="button">
+        <span class="samples"><span class="brand-chip" style="background:#7a9ec4"></span><span class="filament" style="background:#2b2b2b"></span></span>
+        <span><span class="name">Filamento PLA <mark>Mate</mark> Negro 1kg Esun</span><span class="meta">PLA Mate · ESUN · Negro · 1.000 g</span></span>
+        <span class="price">$13.890/kg<small>$13,89/g</small></span>
+      </button>
+    </div>
+
+    <div class="dialog-foot">
+      <p class="hint"><span class="kbd">↑</span> <span class="kbd">↓</span> recorrer · <span class="kbd">Enter</span> elegir · <span class="kbd">Esc</span> cerrar</p>
+      <div class="actions">
+        <button class="btn secondary" type="button">Cancelar</button>
+        <button class="btn primary" type="button">Usar esta bobina</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
