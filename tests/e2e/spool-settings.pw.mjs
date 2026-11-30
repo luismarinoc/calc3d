@@ -39,6 +39,10 @@ test('admin creates original profile with brand, reloads and edits in place', as
 test('write acknowledgment survives profile-list failure and next edit keeps ID', async ({ page, remote }) => {
   remote.role = 'admin';
   await page.goto('/settings.html');
+  // `failAfter` counts reads, so the count has to be taken once the page has stopped issuing its
+  // own. Without this wait a startup read lands after the snapshot and takes the rejection meant
+  // for the refresh, which is why this case failed on the slower projects and not on the desktop.
+  await expect(page.locator('#save-spool')).toBeEnabled();
   await fillSpool(page, { name: 'PETG azul 1 kg', material: 'PETG', price: '21900', weight: '1000' });
   const path = '/rest/v1/calc3d_spool_profiles';
   remote.failAfter = { path, after: remote.reads[path] };
