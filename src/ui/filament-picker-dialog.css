@@ -53,8 +53,10 @@
 /* The dialog lives inside `.spool-picker`, whose `label { display: block }` and the app's full
    width `input` rules would otherwise win here. These selectors are deliberately specific. */
 .filament-dialog label.filament-dialog-option {
-  display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; cursor: pointer;
-  margin: 0; padding: 0; width: auto;
+  /* `flex-direction` is stated on purpose: `src/styles.css` stacks every `label` in a column, and
+     overriding `display` alone left the box above the name with the count pushed out of view. */
+  display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 32px;
+  font-size: 13px; cursor: pointer; margin: 0; padding: 0; width: auto;
 }
 .filament-dialog label.filament-dialog-option input[type="checkbox"] {
   flex: none; width: 18px; min-width: 18px; max-width: 18px; height: 18px; min-height: 18px;
