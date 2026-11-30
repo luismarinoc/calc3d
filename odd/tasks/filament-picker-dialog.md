@@ -45,7 +45,7 @@ focus stays inside while it is open and returns to the button when it closes.
 | T2 | S1, S4, S6, S9 | Dialog component and styles from the chosen artboard | 8b53383 |
 | T3 | S1, S5, S7 | Wire the calculator and the extra filament rows | 8b53383 |
 | T4 | S8 | Repair the e2e assertions the control change strands | 8b53383 |
-| T5 | S4, S8 | Restore the row label and the neutral chip, and dismiss the modal in the three stranded suites | 527e224 |
+| T5 | S4, S8 | Restore the row label and the neutral chip, and dismiss the modal in the three stranded suites | 699f13d |
 
 ## Log
 
