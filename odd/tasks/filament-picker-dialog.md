@@ -45,6 +45,7 @@ focus stays inside while it is open and returns to the button when it closes.
 | T2 | S1, S4, S6, S9 | Dialog component and styles from the chosen artboard | 8b53383 |
 | T3 | S1, S5, S7 | Wire the calculator and the extra filament rows | 8b53383 |
 | T4 | S8 | Repair the e2e assertions the control change strands | 8b53383 |
+| T5 | S4, S8 | Restore the row label and the neutral chip, and dismiss the modal in the three stranded suites | 527e224 |
 
 ## Log
 
@@ -102,3 +103,47 @@ L9. Pending, not part of this feature: the owner reports the per-brand identifie
 had raised before without getting an answer or a suggested palette. Brand colours live in `calc3d_brands.color`
 per brand, not as a fixed palette in the source; the only literal in `src/ui/brand-settings.mjs:114,153` is
 `#565c59`, a border grey. Tracked as the next task after this feature.
+
+L10. L8's central claim was false and it cost a red CI run. The Playwright suites ARE runnable in this
+environment and always were: `tests/e2e/supabase-fixture.mjs:15` intercepts `http://127.0.0.1:54321/**`
+with `page.route` and fulfils every auth, REST and RPC call in process, and `.github/workflows/ci.yml`
+starts no Docker and no `supabase` CLI either. The closed port 54321 is only the URL the client believes
+it uses. `playwright.config.mjs:4` pins the browsers to `.cache/ms-playwright`, which was already
+populated. The nine-suite survival claim in L7 was therefore reasoning presented where observation was
+available, which is exactly the hazard L5 recorded from `calc3d-layout-change-stale-e2e-assertions`.
+CI run 46326964512 failed 28 Playwright tests: 7 unique tests across all 4 browser projects. Three of
+the nine suites L7 declared safe were among them.
+
+L11. The 7 failures, reproduced locally before any fix (7 failed, 15 passed on `chromium-desktop`), had
+three causes, not seven.
+  Cause A, broken contract against S4 and S8: the result row stopped carrying the catalogue's canonical
+  label as its text. The row was split into `.filament-dialog-name` and `.filament-dialog-meta`, both
+  `display:block`, with `formatRow` used only for the `aria-label`, so `textContent` read
+  `"APETG · Álamo"` instead of `"A · PETG · Álamo"`. Hit `calculator-brand-colors.pw.mjs:21`,
+  `filament-rows.pw.mjs:128` and the `pickRowSpool` `hasText` filter. Fixed in the component, not the
+  tests: a clipped `.filament-dialog-sep` keeps the " · " in the text while the two lines keep the
+  chosen layout. Text extraction and copy-paste get the canonical label back as well.
+  Cause B, broken contract against S4 and S8: a selection that no longer resolves to a catalogue item,
+  the "no disponible" historical copy, lost the neutral brand chip, because the fallback branch set
+  `trigger.textContent` directly. `createBrandProfilePicker` appended `chip('brand','Sin marca',null)`
+  for any option with a value (`brand-profile-picker.mjs:88-91`). Hit
+  `calculator-brand-colors.pw.mjs:95`. Fixed in the component by mirroring that branch.
+  Cause C, stale test mechanics, legitimately changed by S1 and S9: the dialog is modal, so its backdrop
+  swallows the next click, while the old inline list closed on outside `pointerdown`. Three tests opened
+  the calculator picker and then clicked the Historial tab, timing out at 30 s with no assertion error.
+  Fixed in the tests with an explicit Escape: `brand-management.pw.mjs:152`, `catalog-archive.pw.mjs:48`
+  and `:87`.
+
+L12. A fourth defect surfaced only once A, B and C were green, and it was in this feature's own new test
+helper: `pickRowSpool` clicked a result row and then clicked "Usar esta bobina". One row click already
+commits and closes the dialog, as `filament-picker-dialog.mjs:296` states in so many words ("one click,
+not a click plus a confirmation"), so the confirm button was being clicked on a closed dialog and timed
+out. The helper now asserts the dialog is hidden instead. Lesson for the record: the helper contradicted
+the component's own documented behaviour and no one noticed, because the helper had never been run.
+
+L13. Verification actually performed for T5, observed rather than reasoned. `npm test`: 247 of 247.
+`npm run build`: clean. Playwright `--project=chromium-desktop`, the whole suite, not only the repaired
+files, because the row separator changes the text of every result row and the chip changes the trigger:
+147 passed, 1 skipped, 0 failed. The three WebKit projects CI also runs were executed too, whole suite
+again: 433 passed, 11 skipped, 0 failed. All four projects together are 580 passed and 12 skipped, which
+is the 592 CI counts. Nothing here is reasoned from a contract: every figure was observed locally.

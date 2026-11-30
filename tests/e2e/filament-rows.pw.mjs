@@ -11,9 +11,10 @@ const row = (page, label) => page.locator('#result-content .result-row').filter(
 async function pickRowSpool(page, index, label) {
   await page.locator(`#filament-row-${index} .spool-picker-trigger`).click();
   const dialog = page.locator(`#filament-row-${index}`).locator('dialog.filament-dialog');
+  // One click chooses and closes the dialog; the confirm button belongs to the keyboard path only.
   await dialog.locator(`#filament-row-${index}-picker-list [role="option"]`)
     .filter({ hasText: label }).click();
-  await dialog.getByRole('button', { name: 'Usar esta bobina' }).click();
+  await expect(dialog).toBeHidden();
 }
 const extraRows = [2, 3, 4];
 const extraInputs = extraRows.flatMap(index => [`filamentSpoolId${index}`, `filamentGrams${index}`]);

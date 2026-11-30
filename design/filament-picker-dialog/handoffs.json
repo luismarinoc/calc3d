@@ -3,11 +3,12 @@
   "chosen": "02-filtros-al-lado.html",
   "handoffs": {
     "02-filtros-al-lado.html": {
-      "status": "sent",
+      "status": "implemented",
       "queued": true,
       "sentAt": "2026-11-29T17:07:28.334Z",
-      "startedAt": null,
-      "implementedAt": null
+      "startedAt": "2026-11-29T17:18:21.504Z",
+      "implementedAt": "2026-11-29T23:07:40.261Z",
+      "note": "Diálogo implementado sobre el select nativo. 840px, facetas 200px, apila bajo 720px. La nota anterior decía que los e2e Playwright no eran ejecutables por falta de Supabase local: era falso, el fixture intercepta la API en proceso. Al correrlos fallaron 7 tests y se corrigieron tres regresiones; suite completa en verde."
     }
   }
 }

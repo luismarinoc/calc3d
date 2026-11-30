@@ -178,7 +178,15 @@ export function createFilamentPickerDialog(select, {
       meta.textContent = [item.material, item.brand?.trim() || 'Sin marca',
         item.filamentColor || null, sample.approximate ? 'muestra aproximada' : null]
         .filter(Boolean).join(' · ');
-      text.append(name, meta);
+      /* The row is laid out as two lines, but its text content stays the catalogue's canonical
+         label, the one `formatRow` builds by joining with " · ". Copy-paste, text extraction and
+         the e2e assertions all read the row's text, so the separator has to be in the DOM; it is
+         only hidden from sight, because the layout already separates the two lines visually. */
+      const separator = document.createElement('span');
+      separator.className = 'filament-dialog-sep';
+      separator.setAttribute('aria-hidden', 'true');
+      separator.textContent = ' · ';
+      text.append(name, separator, meta);
       row.append(samples, text);
       const extra = describe(item);
       if (extra) {
@@ -331,8 +339,12 @@ export function createFilamentPickerDialog(select, {
       trigger.setAttribute('aria-label', `${label}: ${formatRow(selected)}`);
       return;
     }
+    /* A selection that no longer resolves to a catalogue item — a historical copy whose spool is
+       gone — keeps the neutral brand chip the catalogue already gives it, so "no disponible" looks
+       the same here as everywhere else. Only a genuinely empty option goes without a chip. */
     const option = select.selectedOptions[0] ?? select.options[0];
-    trigger.textContent = option?.textContent || 'Elegir filamento…';
+    if (option?.value) trigger.append(chip('brand', 'Sin marca', null), document.createTextNode(option.textContent));
+    else trigger.textContent = option?.textContent || 'Elegir filamento…';
     trigger.setAttribute('aria-label', `${label}: ${trigger.textContent}`);
   }
 
