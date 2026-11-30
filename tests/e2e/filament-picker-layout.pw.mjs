@@ -42,7 +42,7 @@ async function openBigDialog(page, remote) {
   return page.locator('.calculator-spool-picker dialog.filament-dialog');
 }
 
-test('a result row is one line, so a laptop screen shows at least twelve filaments at once', async ({ page, remote }) => {
+test('a result row is one line on every screen', async ({ page, remote }) => {
   const dialog = await openBigDialog(page, remote);
   const row = dialog.locator('.filament-dialog-row').first();
   await expect(row).toBeVisible();
@@ -57,6 +57,16 @@ test('a result row is one line, so a laptop screen shows at least twelve filamen
   // The separator the canonical label needs is visible now that both parts share the line.
   await expect(row.locator('.filament-dialog-sep')).toBeVisible();
 
+  // A single line keeps the row short wherever it is read, phone included.
+  expect((await row.boundingBox()).height).toBeLessThanOrEqual(48);
+});
+
+// How many rows fit is a property of the screen, so the count is pinned where the screen is known.
+test('a laptop screen shows at least twelve filaments at once', async ({ page, remote }, info) => {
+  test.skip(info.project.name !== 'chromium-desktop', 'the twelve-row budget is stated for 1280x800');
+  const dialog = await openBigDialog(page, remote);
+  const row = dialog.locator('.filament-dialog-row').first();
+  await expect(row).toBeVisible();
   const list = await dialog.locator('.filament-dialog-results').boundingBox();
   const rowBox = await row.boundingBox();
   expect(Math.floor(list.height / rowBox.height)).toBeGreaterThanOrEqual(12);
