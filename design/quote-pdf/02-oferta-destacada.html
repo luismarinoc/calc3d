@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cotización COT-000042 · Oferta destacada</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --panel: #f5f3ef;
+    --line: #d6d2c8;
+    --text: #1b1d1a;
+    --muted: #55594f;
+    --accent: #7a4f14;
+    --radius: 7px;
+  }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { background: #e9e6df; }
+  body {
+    margin: 0 auto;
+    width: 794px;
+    min-height: 1123px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    padding: 46px 60px 32px;
+    display: flex;
+    flex-direction: column;
+  }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2, h3 { letter-spacing: -.02em; }
+  .num { font-variant-numeric: tabular-nums; }
+  .eyebrow {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  /* Encabezado liviano: la identidad no compite con el precio. */
+  .top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mark { font-size: 20px; font-weight: 800; letter-spacing: -.055em; }
+  .mark span { color: var(--accent); }
+  .mark small { display: block; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-top: 3px; }
+  .meta { text-align: right; font-size: 12.5px; color: var(--muted); display: grid; gap: 2px; }
+  .meta strong { display: block; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* La oferta manda: la cifra ocupa el primer tercio de la página. */
+  .offer {
+    margin-top: 28px;
+    text-align: center;
+    padding: 34px 32px 30px;
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+  .offer h1 { font-size: 19px; font-weight: 650; max-width: 32ch; margin: 10px auto 0; line-height: 1.3; }
+  .price {
+    display: block;
+    margin: 18px 0 6px;
+    font-size: 84px;
+    line-height: 0.96;
+    font-weight: 780;
+    letter-spacing: -.045em;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .price-note { font-size: 14px; color: var(--muted); }
+  .price-note strong { color: var(--text); font-weight: 650; }
+  .validity {
+    margin: 18px auto 0;
+    display: inline-block;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 6px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--bg);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Ajustes comerciales: cerca del precio porque lo explican. */
+  .adjust {
+    margin: 14px auto 0;
+    max-width: 440px;
+    display: grid;
+    gap: 4px;
+    text-align: left;
+    font-size: 12.5px;
+  }
+  .adjust div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 5px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .adjust div:last-child { border-bottom: 0; }
+  .adjust dt { color: var(--muted); }
+  .adjust dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+  /* Secundario: dos columnas compactas para cliente y especificación. */
+  .secondary {
+    margin-top: 30px;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 0 34px;
+  }
+  .secondary > section + section { border-left: 1px solid var(--line); padding-left: 34px; }
+  .secondary h2 { margin-bottom: 8px; }
+  .rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 0; font-size: 12.5px; }
+  .rows dt { color: var(--muted); }
+  .rows dd { margin: 0; font-weight: 600; }
+  .spec-line {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .spec-line em { font-style: normal; color: var(--accent); }
+
+  .conditions {
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .conditions ul {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 28px;
+    font-size: 12.5px;
+  }
+  .conditions li { padding-left: 14px; position: relative; }
+  .conditions li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .conditions strong { font-weight: 700; }
+
+  footer {
+    margin-top: auto;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  footer address { font-style: normal; display: grid; gap: 2px; }
+  footer strong { color: var(--text); font-weight: 650; }
+  .cta {
+    text-align: right;
+    font-size: 13px;
+    color: var(--text);
+    font-weight: 600;
+    max-width: 30ch;
+  }
+  @media print { html { background: #fff; } body { margin: 0; min-height: 0; } }
+</style>
+</head>
+<body>
+  <header class="top">
+    <p class="mark">Calc<span>3D</span><small>TBEMA Impresión 3D · Valparaíso</small></p>
+    <div class="meta">
+      <span class="eyebrow">Cotización</span>
+      <strong class="num">COT-000042</strong>
+      <span class="num">Emitida el 3 de diciembre de 2026</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="offer" aria-labelledby="offer-title">
+      <p class="eyebrow">Su trabajo tiene un valor de</p>
+      <strong class="price">$90.790</strong>
+      <p class="price-note">Precio final en pesos chilenos. <strong>No incluye IVA.</strong></p>
+      <h1 id="offer-title">Soportes de exhibición para mostrador · lote de 12 piezas</h1>
+
+      <dl class="adjust">
+        <div><dt>Impresión 3D del lote de 12</dt><dd class="num">$84.000</dd></div>
+        <div><dt>Descuento por volumen (5 %)</dt><dd class="num">−$4.200</dd></div>
+        <div><dt>Recargo por urgencia, entrega prioritaria</dt><dd class="num">+$6.000</dd></div>
+        <div><dt>Envío Starken a Quillota, lo paga el cliente</dt><dd class="num">$4.990</dd></div>
+      </dl>
+
+      <p class="validity">Precio garantizado hasta el 18 de diciembre de 2026</p>
+    </section>
+
+    <div class="secondary">
+      <section aria-labelledby="client-title">
+        <h2 class="eyebrow" id="client-title">Preparada para</h2>
+        <p class="spec-line">Ferretería Los Andes SpA</p>
+        <dl class="rows">
+          <dt>Contacto</dt><dd>Carolina Fuentes Araya</dd>
+          <dt>Teléfono</dt><dd class="num">+56 9 6421 3087</dd>
+          <dt>Correo</dt><dd>carolina.fuentes@losandesferreteria.cl</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="spec-title">
+        <h2 class="eyebrow" id="spec-title">Qué recibe</h2>
+        <p class="spec-line">PLA · <em>ESUN</em> · Cobre · 294 g</p>
+        <dl class="rows">
+          <dt>Piezas</dt><dd class="num">12 unidades idénticas</dd>
+          <dt>Acabado</dt><dd>Capa 0,20 mm · relleno 20 % · soportes retirados y bordes repasados</dd>
+          <dt>Embalaje</dt><dd>Bolsa individual y caja de cartón rotulada</dd>
+        </dl>
+      </section>
+    </div>
+
+    <section class="conditions" aria-labelledby="cond-title">
+      <h2 class="eyebrow" id="cond-title">Condiciones</h2>
+      <ul>
+        <li>Valores en pesos chilenos, <strong>no incluye IVA</strong>.</li>
+        <li>50 % de abono al aceptar, saldo contra entrega.</li>
+        <li>Transferencia a TBEMA Impresión 3D SpA, Banco de Chile, cuenta corriente <span class="num">00-124-50983</span>.</li>
+        <li>La fabricación parte con el abono y el archivo aprobado.</li>
+        <li>Cambios de color, geometría o cantidad se cotizan aparte.</li>
+        <li>Oferta vigente <strong class="num">15 días</strong> desde la emisión.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <address>
+      <strong>TBEMA Impresión 3D SpA · RUT 77.412.509-3</strong>
+      <span>Av. Argentina 1248, Valparaíso</span>
+      <span class="num">+56 9 5538 2041 · cotizaciones@tbema.cl · tbema.cl</span>
+    </address>
+    <p class="cta">Para aceptar, responda este correo o escríbanos por WhatsApp indicando <span class="num">COT-000042</span>.</p>
+  </footer>
+</body>
+</html>
