@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<title>Cotización COT-000042 · Mínima</title>
+<style>
+  /* Tokens de src/styles.css (paleta clara en uso). */
+  :root {
+    --bg: #ffffff;
+    --panel: #f5f3ef;
+    --line: #d6d2c8;
+    --text: #1b1d1a;
+    --muted: #55594f;
+    --accent: #7a4f14;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { background: #ffffff; }
+  body {
+    margin: 0; width: 794px; min-height: 1123px; background: var(--bg); color: var(--text);
+    font-size: 14px; line-height: 1.45; padding: 56px 64px;
+    display: flex; flex-direction: column;
+  }
+  h1, h2 { margin: 0; letter-spacing: -.02em; }
+
+  /* La identidad abre la hoja y no vuelve a competir con nada. */
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -.05em; }
+  .brand span { color: var(--accent); }
+  .brand small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+
+  /* El folio es lo que identifica el documento: va solo, arriba a la derecha. */
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  .folio { text-align: right; }
+  .folio h2 { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .folio p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .rule { height: 1px; background: var(--line); margin: 22px 0 0; }
+
+  /* Dos datos, dos filas. Sin tarjetas ni columnas que no hagan falta. */
+  dl { margin: 26px 0 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px 20px; }
+  dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 650; padding-top: 2px; }
+  dd { margin: 0; font-size: 15px; }
+
+  /* El precio es la única cifra de la hoja, así que puede ser grande sin competir. */
+  .price { margin-top: auto; padding-top: 32px; }
+  .adjust { display: grid; gap: 6px; margin-bottom: 14px; }
+  .adjust div { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .adjust strong { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+  .total { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; border-top: 2px solid var(--text); padding-top: 14px; }
+  .total span { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--muted); }
+  .total strong { font-size: 34px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .terms { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+
+  footer { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: var(--muted); }
+  footer strong { color: var(--text); font-weight: 650; }
+  /* Marcadores a reemplazar por los datos reales del taller. */
+  .placeholder { color: var(--accent); }
+
+  @media print {
+    body { padding: 0; width: auto; }
+    @page { size: A4; margin: 16mm; }
+  }
+</style>
+</head>
+<body>
+
+  <header class="head">
+    <div class="brand">calc<span>3D</span>
+      <small>TBEMA Impresión 3D</small>
+    </div>
+    <div class="folio">
+      <h2>Cotización COT-000042</h2>
+      <p>Emitida el 3 de diciembre de 2026<br>Válida hasta el 18 de diciembre de 2026</p>
+    </div>
+  </header>
+  <div class="rule"></div>
+
+  <dl>
+    <dt>Cliente</dt>
+    <dd>Carolina Fuentes · Ferretería Los Andes</dd>
+    <dt>Trabajo</dt>
+    <dd>Soportes de exhibición para mostrador · lote de 12</dd>
+  </dl>
+
+  <div class="price">
+    <!-- Estas dos filas solo existen cuando el valor no es cero. Sin descuento ni
+         recargo, la hoja salta directo al total. -->
+    <div class="adjust">
+      <div><span>Descuento · 10%</span><strong>−$1.717</strong></div>
+    </div>
+    <div class="total">
+      <span>Total</span>
+      <strong>$15.450</strong>
+    </div>
+    <p class="terms">Valores en pesos chilenos. No incluye IVA.</p>
+  </div>
+
+  <footer>
+    <span><strong>Calc3D · TBEMA Impresión 3D</strong></span>
+    <span class="placeholder">tu-correo@tbema.net · +56 9 XXXX XXXX</span>
+  </footer>
+
+</body>
+</html>

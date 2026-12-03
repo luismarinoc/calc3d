@@ -1,0 +1,34 @@
+{
+  "title": "Hoja de cotización para el cliente (PDF)",
+  "brief": "Hoja A4 imprimible que Calc3D entrega al cliente: número correlativo COT-000042, fecha de emisión y validez a 15 días, datos del cliente, nombre del trabajo, especificación técnica del filamento sin precio asociado, y un único precio final destacado. Descuento y recargo aparecen solo si son distintos de cero; el envío aparece solo cuando lo paga el cliente. No contiene ningún desglose de costos del operador, ningún porcentaje de participación ni tiempo de impresión. Los artboards 01 y 02 muestran el caso con descuento, recargo y envío pagado por el cliente; el 03 muestra el caso de líneas condicionales ausentes: solo descuento, envío en «Solo referencia» y por lo tanto omitido, con retiro en taller.",
+  "artboards": [
+    {
+      "file": "01-documento-formal.html",
+      "title": "Documento formal",
+      "tradeoff": "Se lee como una factura: cabecera densa, filas regladas y total al cierre. Transmite formalidad y es fácil de archivar o adjuntar a una orden de compra, pero resulta frío y no persuade; el precio compite con el resto del reglado.",
+      "width": 794,
+      "height": 1123
+    },
+    {
+      "file": "02-oferta-destacada.html",
+      "title": "Oferta destacada",
+      "tradeoff": "El precio domina la página y la especificación queda en segundo plano. Convence rápido y evita que el cliente se pierda en detalles, pero se ve menos formal y la ficha técnica pierde jerarquía para quien compara trabajos.",
+      "width": 794,
+      "height": 1123
+    },
+    {
+      "file": "03-ficha-tecnica.html",
+      "title": "Ficha técnica",
+      "tradeoff": "La especificación es una tarjeta clara y el precio va al lado, con igual peso. Ideal para clientes recurrentes que comparan trabajos entre cotizaciones, a costa de un impacto comercial menor que el de la oferta destacada y de una página más ocupada.",
+      "width": 794,
+      "height": 1123
+    },
+    {
+      "file": "04-minima.html",
+      "title": "Mínima",
+      "tradeoff": "Solo folio, cliente, trabajo y precio: nada de material, tiempo, dirección ni RUT. Es la más fácil de leer y la que menos expone, a costa de no dar ninguna especificación técnica a quien quiera compararla con otra oferta.",
+      "width": 794,
+      "height": 1123
+    }
+  ]
+}
