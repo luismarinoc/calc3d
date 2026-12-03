@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "chosen": "03-mesa-de-trabajo.html",
+  "chosen": "04-grilla-densa.html",
   "handoffs": {
     "03-mesa-de-trabajo.html": {
       "status": "implemented",
@@ -9,6 +9,15 @@
       "startedAt": "2026-11-28T14:39:26.270Z",
       "implementedAt": "2026-11-28T18:28:51.310Z",
       "note": "Implementado en 7 commits sobre feat/calculator-workbench. Incluye lo que el artboard mostraba y el cálculo que hacía falta detrás: mano de obra, envío y empaque, multi-filamento, proporciones y PDF, con tres migraciones aditivas de PostgreSQL. 212 tests node y 492 e2e en verde. Dos desviaciones deliberadas: el envío tiene dos modos en vez de tres, y la distribución de costos usa proporción más porcentaje en vez de una dona multicolor, porque la paleta del sistema no tiene seis colores distinguibles."
+    },
+    "04-grilla-densa.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-12-02T14:26:49.985Z",
+      "startedAt": "2026-12-02T14:27:15.745Z",
+      "implementedAt": "2026-12-03T17:22:16.364Z",
+      "note": "Segunda pasada: botones en una fila, 01 Trabajo en una fila, 06 Precio de venta en dos con multiplicador de 177px. Formulario 1625,66 → 1020,69px (−37%). Suite completa 617 passed / 0 failed.",
+      "previewUrl": "http://127.0.0.1:5173/"
     }
   }
 }
