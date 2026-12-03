@@ -159,6 +159,7 @@ test('the print filename carries the number, the job and the client, and the tit
 
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('COT-000001');
+  await printsSettle(page, 1);
   expect(await prints(page)).toEqual([`cotizacion-COT-000001-pieza-con-nandu-tildes-aei-ferreteria-lo-prado-${day}`]);
   expect(await page.title()).toBe(BASE_TITLE);
 
@@ -166,12 +167,14 @@ test('the print filename carries the number, the job and the client, and the tit
   await page.locator('#client-name').fill('');
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('COT-000002');
+  await printsSettle(page, 2);
   expect((await prints(page))[1]).toBe(`cotizacion-COT-000002-pieza-con-nandu-tildes-aei-${day}`);
 
   // A long job is bounded, and the bound never leaves a trailing hyphen behind.
   await page.locator('#title').fill('Soportes de exhibición para mostradores de la ferretería');
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('COT-000003');
+  await printsSettle(page, 3);
   expect((await prints(page))[2]).toBe(`cotizacion-COT-000003-soportes-de-exhibicion-para-mostradores-${day}`);
   expect(await page.title()).toBe(BASE_TITLE);
 });
@@ -183,6 +186,7 @@ test('a single request for the printout saves exactly one record and prints that
   await interceptPrint(page);
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('COT-000001');
+  await printsSettle(page, 1);
 
   const records = await remoteQuotes(page);
   expect(records).toHaveLength(1);
@@ -200,6 +204,10 @@ test('a failed save prints nothing and leaves the page as it was', async ({ page
   remote.fail = '/rpc/calc3d_save_quote';
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('Network denied');
+  // Nothing to settle on when the expected count is zero, so wait for a positive signal that the
+  // handler ran to completion — the button is re-enabled by the `finally` of the save it awaited —
+  // and only then assert the list is still empty. The reprint below proves the stub does record.
+  await expect(page.locator('#print-quote')).toBeEnabled();
   expect(await prints(page)).toEqual([]);
   expect(await remoteQuotes(page)).toEqual([]);
   expect(await page.title()).toBe(BASE_TITLE);
@@ -210,6 +218,7 @@ test('a failed save prints nothing and leaves the page as it was', async ({ page
   remote.fail = null;
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('COT-000001');
+  await printsSettle(page, 1);
   expect(await prints(page)).toHaveLength(1);
 });
 
@@ -292,6 +301,7 @@ test('a copy opened from the history never reuses the original folio', async ({ 
   await expect(page.locator('#feedback')).toContainText('Copia abierta de COT-000001');
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('Número COT-000002');
+  await printsSettle(page, 2);
   const records = await remoteQuotes(page);
   expect(records.map(row => row.number).sort()).toEqual(['COT-000001', 'COT-000002']);
   expect((await prints(page))[1]).toBe(`cotizacion-COT-000002-soporte-de-escritorio-${isoDay(new Date())}`);
