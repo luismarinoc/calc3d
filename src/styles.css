@@ -63,6 +63,13 @@ fieldset:disabled { opacity: .55; }
    settings.html and spools.html keep their full-width button. */
 #quote-form .form-close { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #quote-form .form-close #save { grid-column: auto; }
+/* The optional client details close the form rather than sharing the Propósito half-row,
+   where their three stacked fields pushed the whole Trabajo row down. Here the close is the
+   full width of the form, so the three fields share one row and collapse to fewer columns as
+   the rest of the grid does, without a breakpoint of their own. */
+#quote-form .form-close #client-details { grid-column: 1 / -1; align-self: start; }
+#quote-form .form-close .client-fields { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 12px; }
+#quote-form .form-close .client-fields > small { grid-column: 1 / -1; }
 .section-head > span:first-child, .result-head span { color: var(--accent); font-size: 11px; letter-spacing: .08em; font-weight: 700; text-transform: uppercase; }
 .section-head h2, .result-head h2 { font-size: 16px; letter-spacing: -.015em; margin: 0; font-weight: 650; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
@@ -99,9 +106,8 @@ fieldset:disabled { opacity: .55; }
 /* With the custom multiplier shown, the preset row is already two blocks deep and the
    custom value leads its own row, so the discount pair goes back to leading the next. */
 #quote-form .fields:has(> #custom-multiplier:not([hidden])) > .span-6.span-flow { grid-column: 1 / span 6; }
-/* Propósito needs more of its shared row than the client disclosure: 4/3 keeps «Uso
-   interno / personal» unclipped where two equal halves would have left 145px for it. */
-#quote-form .purpose-pair { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
+/* Propósito now has that half-row to itself: the client details moved to the close of the
+   form, so nothing shares its six tracks and «Uso interno / personal» cannot be clipped. */
 /* A caption's line count depends on the font the system actually resolves, so the
    same pair wraps on one platform and not on another. Stretch both labels to the
    row and push their contents down: the controls then share a baseline whatever

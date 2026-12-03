@@ -60,13 +60,7 @@
           <div class="section-body">
             <div class="fields">
               <label class="span-6" for="title">Nombre del trabajo<input id="title" name="title" type="text" maxlength="120" required value="Soporte de escritorio · ejemplo"></label>
-              <div class="row-pair purpose-pair span-6 span-flow"><label for="purpose">Propósito<select id="purpose" name="purpose" aria-describedby="work-help"><option value="sale">Venta</option><option value="internal">Uso interno / personal</option><option value="gift">Regalo</option></select></label>
-              <div id="client-details" class="client-details"><button id="client-toggle" type="button" aria-expanded="false" aria-controls="client-fields">Datos del cliente (opcional)</button><div id="client-fields" class="client-fields" hidden>
-                <label for="client-name">Cliente o empresa<input id="client-name" type="text" maxlength="120" autocomplete="organization"></label>
-                <label for="client-phone">Teléfono<input id="client-phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+56 9 1234 5678"></label>
-                <label for="client-email">Correo<input id="client-email" type="email" maxlength="254" autocomplete="email" placeholder="nombre@ejemplo.cl"></label>
-                <small>Opcionales; se guardan solo al pulsar Guardar. Teléfono como texto.</small>
-              </div></div></div>
+              <label class="span-6 span-flow" for="purpose">Propósito<select id="purpose" name="purpose" aria-describedby="work-help"><option value="sale">Venta</option><option value="internal">Uso interno / personal</option><option value="gift">Regalo</option></select></label>
               <p class="hint wide work-help" id="work-help">Opcionales vacíos = cero. Regalo no es venta; cobro familiar sin definir.</p>
             </div>
           </div>
@@ -179,6 +173,14 @@
         </section>
 
         <div class="form-close">
+          <!-- Optional data closes the form, beside Guardar and the PDF button: inside the
+               Propósito half-row its three fields stacked and pushed the whole row down. -->
+          <div id="client-details" class="client-details"><button id="client-toggle" type="button" aria-expanded="false" aria-controls="client-fields">Datos del cliente (opcional)</button><div id="client-fields" class="client-fields" hidden>
+            <label for="client-name">Cliente o empresa<input id="client-name" type="text" maxlength="120" autocomplete="organization"></label>
+            <label for="client-phone">Teléfono<input id="client-phone" type="tel" maxlength="30" autocomplete="tel" placeholder="+56 9 1234 5678"></label>
+            <label for="client-email">Correo<input id="client-email" type="email" maxlength="254" autocomplete="email" placeholder="nombre@ejemplo.cl"></label>
+            <small>Opcionales; se guardan solo al pulsar Guardar. Teléfono como texto.</small>
+          </div></div>
           <p id="internal-note" class="hint" hidden>Uso interno: sin precio de venta, ganancia ni ajustes comerciales. Los valores comerciales se reinician al cambiar de propósito.</p>
           <p id="form-error" class="error" role="alert" hidden></p>
           <button id="save" class="primary" type="submit">Guardar cálculo de prueba</button>

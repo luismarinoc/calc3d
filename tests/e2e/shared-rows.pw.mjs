@@ -2,7 +2,7 @@ import { signedInTest as test, expect } from './supabase-fixture.mjs';
 
 const rows = [
   [['title'], ['hours', 'minutes'], ['multiplierPreset']],
-  [['purpose', 'client-toggle'], ['printerProfile'], []],
+  [['purpose'], ['printerProfile'], []],
   [['spoolId'], ['errorPercent'], ['discountType', 'discountValue']],
   [['grams'], ['extraProductionCost'], ['surchargeType', 'surchargeValue']],
 ];
@@ -65,11 +65,10 @@ async function geometry(page) {
     expect(Math.abs(a.captionBottom - b.captionBottom), `${first}/${second} caption bottoms`).toBeLessThanOrEqual(1);
     expect(b.left, `${first}/${second} second control to the right`).toBeGreaterThan(a.left + a.width);
   }
-  // The purpose row pairs a select with the optional client disclosure button:
-  // they keep sharing a bottom edge, as they did when rows spanned columns.
-  const [purpose, toggle] = await Promise.all(['#purpose', '#client-toggle'].map(selector => page.locator(selector).boundingBox()));
-  expect(Math.abs(toggle.y + toggle.height - purpose.y - purpose.height), 'purpose / client toggle bottoms').toBeLessThanOrEqual(1);
-  expect(toggle.x, 'client toggle right of purpose').toBeGreaterThan(purpose.x + purpose.width);
+  // S10: the client disclosure no longer rides the Propósito row. It closes the form, so
+  // Propósito now has that half-row to itself and nothing beside it to share a bottom with.
+  expect(await page.locator('#quote-form .form-close #client-details').count(), 'client details close the form').toBe(1);
+  expect(await page.locator('.purpose-pair #client-details').count(), 'client details out of the purpose pair').toBe(0);
   const [a, b, c] = await Promise.all(['#title', '.time-pair', '#multiplierPreset'].map(selector => page.locator(selector).boundingBox()));
   // Equal widths across those three blocks were the retired three-column layout: the
   // dense grid sizes a control to what its own value needs, so the job name is wide and
@@ -82,16 +81,10 @@ async function geometry(page) {
   expect(c.y).toBeGreaterThan(b.y + b.height);
   // Second density pass: 01 Trabajo is one row, 06 Precio de venta is two, and the two
   // closing actions share a row instead of spanning the form one above the other.
-  const [purposeControl, toggleControl, discount, surcharge, save, print] = await Promise.all(
-    ['#purpose', '#client-toggle', '#discountType', '#surchargeType', '#save', '#print-quote']
+  const [purposeControl, discount, surcharge, save, print] = await Promise.all(
+    ['#purpose', '#discountType', '#surchargeType', '#save', '#print-quote']
       .map(selector => page.locator(selector).boundingBox()));
   expect(Math.abs(purposeControl.y - a.y), 'Trabajo on one row: purpose shares the job name row').toBeLessThanOrEqual(1);
-  // The disclosure button wraps «Datos del cliente (opcional)» over two lines at any
-  // width that still shows «Uso interno / personal» whole, so it is taller than the
-  // controls beside it and `.fields { align-items: end }` aligns it by its bottom.
-  // That bottom, not its top, is what proves it rides the job name row.
-  expect(Math.abs(toggleControl.y + toggleControl.height - a.y - a.height), 'Trabajo on one row: client toggle shares the job name row').toBeLessThanOrEqual(1);
-  expect(toggleControl.y, 'client toggle inside the job name row').toBeLessThan(a.y + a.height);
   // Three tracks against the six of a half-width block, at every width the dense grid
   // runs on; the absolute cap is stated at the 1280px reference viewport.
   expect(c.width, 'sale multiplier is narrow').toBeLessThan(b.width * 0.55);
@@ -188,7 +181,7 @@ test('each visible desktop caption hugs its own control', async ({ page }, info)
   await page.goto('/');
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: width === 1280 ? 800 : 900 });
-    for (const id of rows.flat(2).filter(id => id !== 'client-toggle')) {
+    for (const id of rows.flat(2)) {
       const gap = await page.locator(`label[for="${id}"]`).evaluate((label, controlId) => {
         const text = label.firstChild;
         const range = document.createRange();
@@ -252,6 +245,76 @@ test('paired controls inside a section align their tops, sizes and captions', as
   await expect(page.locator('#multiplierPreset')).toBeDisabled();
   await expect(page.locator('#discountType')).toBeDisabled();
   await expect(page.locator('#save')).toBeVisible();
+});
+
+// S10, the owner's words: «Necesito que los datos del cliente queden en la columna donde se
+// está haciendo el cálculo … Puede estar en la parte de abajo donde está dando el cálculo, ya
+// que eso es un dato que solo es opcional.» Inside `.purpose-pair` the three fields stacked in
+// a half column and pushed the Trabajo row down; at the close of the form they cannot.
+test('the client details close the form in one row and never distort Trabajo', async ({ page }, info) => {
+  test.skip(info.project.name !== 'chromium-desktop');
+  await page.goto('/');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('#spoolId option')).toHaveCount(1);
+  const box = selector => page.locator(selector).boundingBox();
+  const toggle = page.locator('#client-toggle');
+  expect(await page.locator('#quote-form .form-close #client-details').count(), 'client details close the form').toBe(1);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-controls', 'client-fields');
+  for (const id of ['client-name', 'client-phone', 'client-email']) {
+    expect(await page.locator(`label[for="${id}"]`).count(), `${id} label association`).toBe(1);
+  }
+
+  // Showing the optional fields may not move Propósito nor change the Trabajo row's height.
+  // Measured in document coordinates: clicking the disclosure at the foot of the form scrolls
+  // the page, which would move every viewport-relative top by the scroll alone.
+  const work = page.locator('#quote-form > section').first();
+  const placed = locator => locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { y: rect.top + window.scrollY, height: rect.height };
+  });
+  const before = { purpose: await placed(page.locator('#purpose')), work: await placed(work) };
+  await toggle.click();
+  await expect(page.locator('#client-name')).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const after = { purpose: await placed(page.locator('#purpose')), work: await placed(work) };
+  expect(Math.abs(after.purpose.y - before.purpose.y), 'purpose stays put').toBeLessThanOrEqual(1);
+  expect(Math.abs(after.purpose.height - before.purpose.height), 'purpose keeps its height').toBeLessThanOrEqual(1);
+  expect(Math.abs(after.work.height - before.work.height), 'Trabajo keeps its height').toBeLessThanOrEqual(1);
+
+  // One row of three columns at 1280, in document order, after the last cost section and
+  // before the two closing actions.
+  const [name, phone, email, save, print] = await Promise.all(
+    ['#client-name', '#client-phone', '#client-email', '#save', '#print-quote'].map(box));
+  expect(Math.abs(name.y - phone.y), 'client fields share one row').toBeLessThanOrEqual(1);
+  expect(Math.abs(name.y - email.y), 'client fields share one row').toBeLessThanOrEqual(1);
+  expect(phone.x, 'teléfono right of cliente').toBeGreaterThanOrEqual(name.x + name.width);
+  expect(email.x, 'correo right of teléfono').toBeGreaterThanOrEqual(phone.x + phone.width);
+  for (const [id, field] of [['client-name', name], ['client-phone', phone], ['client-email', email]]) {
+    expect(field.height, `${id} touch height`).toBeGreaterThanOrEqual(44);
+  }
+  const lastSection = await page.locator('#quote-form > section').last().boundingBox();
+  expect(name.y, 'client fields below the last cost section').toBeGreaterThanOrEqual(lastSection.y + lastSection.height);
+  expect(save.y, 'Guardar below the client fields').toBeGreaterThanOrEqual(name.y + name.height);
+  expect(Math.abs(save.y - print.y), 'closing actions still share a row').toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), '1280px no horizontal overflow').toBeLessThanOrEqual(1280);
+
+  // The row collapses as the rest of the grid does, without overflowing sideways.
+  for (const width of [1080, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const fields = await Promise.all(['#client-name', '#client-phone', '#client-email'].map(box));
+    for (const [index, field] of fields.entries()) {
+      expect(field.x, `${width}px client field ${index} left`).toBeGreaterThanOrEqual(0);
+      expect(field.x + field.width, `${width}px client field ${index} right`).toBeLessThanOrEqual(width);
+      expect(field.height, `${width}px client field ${index} touch height`).toBeGreaterThanOrEqual(44);
+    }
+    if (width === 390) {
+      expect(fields[1].y, '390px client fields stack').toBeGreaterThanOrEqual(fields[0].y + fields[0].height);
+      expect(fields[2].y, '390px client fields stack').toBeGreaterThanOrEqual(fields[1].y + fields[1].height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px no horizontal overflow`).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath(`client-close-${width}.png`), fullPage: true });
+  }
 });
 
 test('responsive layout keeps every field reachable without horizontal overflow', async ({ page }, info) => {

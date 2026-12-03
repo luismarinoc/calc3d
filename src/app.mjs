@@ -98,13 +98,12 @@ let pinnedSpool = null;
 const catalogError = document.querySelector('#purchase-catalog-error');
 let current;
 /**
- * The quotation already registered and on screen: its folio, the moment it was registered and a
- * fingerprint of the data that reached the record. Memory only, never persisted: a reload starts
- * an unregistered draft, which is what it is.
+ * The folio of the quotation on screen and the day it was issued, which is all the sheet and the
+ * filename need. `fromSave` tells the two ways it can be there apart: minted by this session's
+ * save, or carried by a registered quotation opened from the history. Memory only, never
+ * persisted: a reload starts an unregistered draft, which is what it is.
  */
-let registered = null;
-/** Everything the record is built from, so an untouched quotation reprints its own folio. */
-const quoteFingerprint = () => JSON.stringify([values(), clientValues()]);
+let issued = null;
 const tabs = [document.querySelector('#calculator-tab'), document.querySelector('#history-tab')];
 const panels = [document.querySelector('#calculator-panel'), document.querySelector('#history-panel')];
 function showView(index, focus = false) {
@@ -492,26 +491,15 @@ function printFilename(number, issuedAt) {
   return ['cotizacion', number, slug(form.elements.namedItem('title').value),
     slug(clientValues().name), printDay(issuedAt)].filter(Boolean).join('-');
 }
-document.querySelector('#print-quote').addEventListener('click', async () => {
+// The owner's decision: the PDF button acts only on a quotation that already has a folio, so it
+// never saves and never registers anything. Printing the same sheet again, or cancelling the
+// dialog and retrying, cannot burn a number or duplicate the record — there is nothing to save.
+document.querySelector('#print-quote').addEventListener('click', () => {
   const button = document.querySelector('#print-quote');
-  if (button.disabled) return;
-  // The `COT-` number is minted by the server on save, so every sheet handed out is registered.
-  // A reprint is not a new quotation, though: the folio is a commercial correlative, not a count
-  // of print dialogs, and asking for the same PDF again — or cancelling the dialog and retrying —
-  // must not burn a number or duplicate the record. Only an unregistered quotation, or one edited
-  // since it was registered, reaches the server.
-  let quote = registered?.fingerprint === quoteFingerprint() ? registered : null;
-  if (quote) {
-    document.querySelector('#feedback').textContent =
-      `Se reimprimió ${quote.number} sin registrar otra cotización.`;
-  } else {
-    if (!await saveQuote()) return;
-    quote = registered;
-    if (!quote) return;
-  }
-  renderQuoteSheet(quote.number, quote.issuedAt);
+  if (button.disabled || !issued) return;
+  renderQuoteSheet(issued.number, issued.issuedAt);
   const previous = document.title;
-  document.title = printFilename(quote.number, quote.issuedAt);
+  document.title = printFilename(issued.number, issued.issuedAt);
   // Restored whether the dialog printed or was cancelled: the page keeps its own name. A print
   // that throws is the browser refusing the dialog, not a failure of the quotation, so it is not
   // left as an unhandled rejection.
@@ -555,12 +543,15 @@ function render() {
   // Internal use and gifts have no sale price, and the only figures they do have are the
   // owner's own costs, which must never reach a client sheet. So no sheet is offered.
   const nonSale = current.input.purpose !== 'sale';
+  // The folio is minted by the server on save, so a draft has nothing to hand over yet: the
+  // action stays visible and disabled, and states its reason exactly as a non-sale purpose does.
   const note = document.querySelector('#print-note');
-  note.hidden = !nonSale;
-  note.textContent = nonSale
+  const reason = nonSale
     ? 'La hoja de cotización es para el cliente: un trabajo de uso interno o un regalo no tiene precio de venta, así que no se emite PDF.'
-    : '';
-  document.querySelector('#print-quote').disabled = save.disabled || nonSale;
+    : issued ? '' : 'El PDF se emite solo de una cotización registrada: pulsa Guardar para obtener su número COT.';
+  note.hidden = !reason;
+  note.textContent = reason;
+  document.querySelector('#print-quote').disabled = save.disabled || nonSale || !issued;
   renderQuoteSheet();
   const labels = { material: 'Material', electricity: 'Electricidad', depreciation: 'Depreciación', wear: 'Desgaste', allowance: 'Imprevistos', workmanship: 'Mano de obra', packaging: 'Empaque', extras: 'Otros costos' };
   const historicalCosts = result.breakdown.maintenance + result.breakdown.labor;
@@ -635,9 +626,10 @@ function renderHistory() {
       try {
       const saved = await repositories.quotes.get(record.id);
       if (!saved || !accessible) return;
-      // A copy carries the original's values, so content alone would mistake it for a reprint.
-      // It is a different quotation and must earn its own folio.
-      registered = null;
+      // The copy puts a registered quotation back on screen, so its own folio is what a
+      // printout would carry, with the date it was issued. Saving is another matter: a copy is
+      // a different quotation and must earn its own folio, which `fromSave` keeps apart.
+      issued = saved.number ? { number: saved.number, issuedAt: new Date(saved.savedAt), fromSave: false } : null;
       setClient(saved.client);
       // A record saved before workmanship, shipping or multi-filament existed must not
       // inherit the draft's values: the loop below assigns only the keys the record has.
@@ -725,9 +717,8 @@ form.addEventListener('change', (event) => {
   render();
 });
 /**
- * The one save path: Guardar submits the form and the PDF button awaits the same call,
- * so a printed sheet is registered by exactly the logic, validation and error affordance
- * that saving already had. It answers with the outcome, or null when nothing was saved.
+ * The one save path: Guardar submits the form, and it is the only thing that mints a folio.
+ * It answers with the outcome, or null when nothing was saved.
  */
 async function saveQuote() {
   if (saving || !accessible) return null;
@@ -736,8 +727,9 @@ async function saveQuote() {
   if (current.error || settings.error || !canSaveSpool()) { feedback.textContent = settings.error || 'Selecciona una bobina disponible antes de guardar.'; return null; }
   // Taken before the request, while the form still matches the calculation being saved: an edit
   // typed during the wait belongs to the next quotation, not to this record.
-  const fingerprint = quoteFingerprint();
-  const previous = registered;
+  // Only a folio this session minted can be the one being replaced: a quotation opened from the
+  // history was already registered before, and saving it is an ordinary new registration.
+  const previous = issued?.fromSave ? issued : null;
   saving = true; render();
   try {
     // Refresh before saving: an edited active printer must not silently alter a draft.
@@ -755,7 +747,7 @@ async function saveQuote() {
     const replaced = previous && previous.number !== outcome.record.number
       ? ` Cambió respecto de ${previous.number}, así que quedó registrada como una cotización nueva; ${previous.number} no se modificó.`
       : '';
-    registered = { number: outcome.record.number, issuedAt: new Date(), fingerprint };
+    issued = { number: outcome.record.number, issuedAt: new Date(), fromSave: true };
     feedback.textContent = `Cálculo guardado en tu cuenta. Número ${outcome.record.number}.${replaced}`;
     historyRecords = [outcome.record, ...historyRecords];
     renderHistory();
@@ -786,7 +778,7 @@ form.addEventListener('submit', (event) => {
 });
 document.querySelector('#start-current').addEventListener('click', () => {
   form.reset();
-  registered = null;
+  issued = null;
   pinnedSpool = null;
   spoolPicker.sync();
   resetPrinter();
@@ -801,7 +793,7 @@ document.querySelector('#start-current').addEventListener('click', () => {
 });
 function initializeDraft() {
   // Browser form restoration must not silently turn an ordinary reload into a historical calculation.
-  registered = null;
+  issued = null;
   setClient();
   pinnedSpool = null;
   resetPrinter();
@@ -817,7 +809,7 @@ window.addEventListener('pageshow', (event) => {
 function clearAccount() {
   accessible = false; catalogRole = null; repositories = null; printerState = null; historyRecords = []; historyError = ''; settings.error = null;
   catalog = []; pinnedSpool = null; spoolSelect.replaceChildren(); spoolPicker.render([], true); printerSelect.replaceChildren(); pinnedPrinter = null;
-  historicalCopy = false; registered = null; document.querySelector('#printer-name-current').textContent = '';
+  historicalCopy = false; issued = null; document.querySelector('#printer-name-current').textContent = '';
   setClient(); form.reset(); clearFilaments(); refreshFilamentOptions(); syncFilamentRows();
   document.querySelector('#result-content').replaceChildren(); showSectionAmounts(null);
   catalogError.hidden = true; catalogError.firstChild.textContent = '';
