@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cotización COT-000042 · Documento formal</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --panel: #f5f3ef;
+    --line: #d6d2c8;
+    --text: #1b1d1a;
+    --muted: #55594f;
+    --accent: #7a4f14;
+    --radius: 6px;
+  }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { background: #e9e6df; }
+  body {
+    margin: 0 auto;
+    width: 794px;
+    min-height: 1123px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 12.5px;
+    line-height: 1.4;
+    padding: 30px 52px 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); }
+  h1, h2, h3 { margin: 0; letter-spacing: -.015em; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Cabecera densa: emisor a la izquierda, identidad del documento a la derecha. */
+  .sheet-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 268px;
+    gap: 32px;
+    padding-bottom: 13px;
+    border-bottom: 2px solid var(--text);
+  }
+  .issuer-mark {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -.055em;
+    line-height: 1.1;
+  }
+  .issuer-mark span { color: var(--accent); }
+  .issuer-line {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    max-width: 38ch;
+  }
+  .doc-id {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: 10px 12px;
+  }
+  .doc-id h1 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .doc-number {
+    display: block;
+    margin: 2px 0 8px;
+    font-size: 25px;
+    font-weight: 750;
+    letter-spacing: -.02em;
+  }
+  .doc-dates { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; font-size: 12px; }
+  .doc-dates dt { color: var(--muted); }
+  .doc-dates dd { margin: 0; text-align: right; font-weight: 600; }
+
+  /* Bloques de partes: dos columnas regladas, sin tarjetas anidadas. */
+  .parties {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 32px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .parties > div + div { border-left: 1px solid var(--line); padding-left: 32px; }
+  .block-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 0 0 6px;
+  }
+  .party-name { font-size: 15px; font-weight: 650; margin: 0 0 4px; }
+  .party-rows { margin: 0; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 1px 10px; font-size: 12px; }
+  .party-rows dt { color: var(--muted); }
+  .party-rows dd { margin: 0; }
+
+  section { margin-top: 11px; }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    font-weight: 700;
+    color: var(--accent);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--text);
+  }
+
+  /* Filas regladas: la especificación se lee como un documento, sin precios al lado. */
+  .spec {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .spec caption { text-align: left; color: var(--muted); font-size: 12px; padding: 6px 0 6px; }
+  .spec th, .spec td { text-align: left; padding: 4px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .spec thead th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .spec th[scope="row"] { color: var(--muted); font-weight: 600; width: 128px; }
+  .spec td strong { font-weight: 650; }
+  .spec .right { text-align: right; }
+
+  .amounts { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .amounts th, .amounts td { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .amounts th { text-align: left; font-weight: 500; }
+  .amounts th small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+  .amounts td { text-align: right; font-weight: 600; width: 150px; }
+  .amounts .total th, .amounts .total td {
+    border-top: 2px solid var(--text);
+    border-bottom: 0;
+    padding-top: 10px;
+  }
+  .amounts .total th { font-size: 14px; font-weight: 700; }
+  .amounts .total td { font-size: 26px; font-weight: 750; letter-spacing: -.02em; color: var(--accent); }
+  .amounts .total td small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+
+  .terms { margin-top: 11px; }
+  .terms ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 3px; font-size: 12.5px; }
+  .terms li::marker { color: var(--accent); font-weight: 700; }
+
+  footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px;
+    align-items: end;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  footer .contact { margin: 0; display: grid; gap: 2px; }
+  footer .contact strong { color: var(--text); font-weight: 650; }
+  .sign {
+    border-top: 1px solid var(--text);
+    padding-top: 5px;
+    width: 230px;
+    text-align: center;
+    font-size: 11.5px;
+  }
+  @media print { html { background: #fff; } body { margin: 0; min-height: 0; } }
+</style>
+</head>
+<body>
+  <header class="sheet-head">
+    <div>
+      <p class="issuer-mark">Calc<span>3D</span> · TBEMA Impresión 3D</p>
+      <p class="issuer-line">Taller de fabricación aditiva · RUT 77.412.509-3 · Av. Argentina 1248, Valparaíso, Región de Valparaíso</p>
+    </div>
+    <div class="doc-id">
+      <h1>Cotización</h1>
+      <strong class="doc-number num">COT-000042</strong>
+      <dl class="doc-dates">
+        <dt>Emitida</dt><dd class="num">3 de diciembre de 2026</dd>
+        <dt>Válida hasta</dt><dd class="num">18 de diciembre de 2026</dd>
+        <dt>Moneda</dt><dd>CLP</dd>
+      </dl>
+    </div>
+  </header>
+
+  <div class="parties">
+    <div>
+      <h2 class="block-label">Cliente</h2>
+      <p class="party-name">Ferretería Los Andes SpA</p>
+      <dl class="party-rows">
+        <dt>Contacto</dt><dd>Carolina Fuentes Araya</dd>
+        <dt>Teléfono</dt><dd class="num">+56 9 6421 3087</dd>
+        <dt>Correo</dt><dd>carolina.fuentes@losandesferreteria.cl</dd>
+      </dl>
+    </div>
+    <div>
+      <h2 class="block-label">Trabajo</h2>
+      <p class="party-name">Soportes de exhibición para mostrador · lote de 12</p>
+      <dl class="party-rows">
+        <dt>Entrega</dt><dd>Prioritaria, envío por Starken a Quillota</dd>
+        <dt>Estado</dt><dd>Oferta sujeta a aceptación</dd>
+      </dl>
+    </div>
+  </div>
+
+  <section>
+    <h2 class="section-title">Especificación del trabajo</h2>
+    <table class="spec">
+      <caption>Detalle técnico de lo que se entrega. Los valores comerciales se presentan más abajo.</caption>
+      <tbody>
+        <tr><th scope="row">Material</th><td><strong>PLA</strong> · filamento de 1,75 mm</td></tr>
+        <tr><th scope="row">Marca</th><td>ESUN</td></tr>
+        <tr><th scope="row">Color</th><td>Cobre</td></tr>
+        <tr><th scope="row">Filamento</th><td class="num"><strong>294 g</strong></td></tr>
+        <tr><th scope="row">Piezas</th><td class="num">12 unidades idénticas</td></tr>
+        <tr><th scope="row">Acabado</th><td>Capa de 0,20 mm, relleno 20 %, soportes retirados y bordes repasados a mano</td></tr>
+        <tr><th scope="row">Incluye</th><td>Embalaje individual en bolsa y caja de cartón rotulada</td></tr>
+
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2 class="section-title">Valores de la oferta</h2>
+    <table class="amounts">
+      <tbody>
+        <tr>
+          <th scope="row">Impresión 3D de soportes de exhibición · lote de 12<small>Incluye material, preparación del archivo, fabricación y terminación</small></th>
+          <td class="num">$84.000</td>
+        </tr>
+        <tr>
+          <th scope="row">Descuento por volumen<small>5 % acordado sobre lotes de 12 piezas o más</small></th>
+          <td class="num">−$4.200</td>
+        </tr>
+        <tr>
+          <th scope="row">Recargo por urgencia<small>Entrega prioritaria: el lote pasa al frente de la cola del taller</small></th>
+          <td class="num">+$6.000</td>
+        </tr>
+        <tr>
+          <th scope="row">Envío Starken a Quillota<small>Lo paga el cliente, incluido en este documento</small></th>
+          <td class="num">$4.990</td>
+        </tr>
+        <tr class="total">
+          <th scope="row">Total a pagar</th>
+          <td class="num">$90.790<small>No incluye IVA</small></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="terms">
+    <h2 class="section-title">Condiciones</h2>
+    <ol>
+      <li>Los valores están expresados en pesos chilenos y <strong>no incluyen IVA</strong>.</li>
+      <li>Forma de pago: 50 % de abono al aceptar la cotización, saldo contra entrega. Transferencia a TBEMA Impresión 3D SpA, Banco de Chile, cuenta corriente 00-124-50983.</li>
+      <li>Esta oferta se mantiene vigente hasta el <span class="num">18 de diciembre de 2026</span>; después de esa fecha debe solicitarse una nueva cotización.</li>
+      <li>La fabricación comienza con el abono recibido y el archivo definitivo aprobado; los cambios de geometría, color o cantidad posteriores a la aceptación se cotizan aparte.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <address class="contact">
+      <strong>TBEMA Impresión 3D SpA</strong>
+      <span>Av. Argentina 1248, Valparaíso</span>
+      <span class="num">+56 9 5538 2041 · cotizaciones@tbema.cl</span>
+    </address>
+    <p class="sign">Aceptación del cliente · nombre, RUT y fecha</p>
+  </footer>
+</body>
+</html>
