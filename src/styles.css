@@ -102,6 +102,12 @@ fieldset:disabled { opacity: .55; }
 /* Propósito needs more of its shared row than the client disclosure: 4/3 keeps «Uso
    interno / personal» unclipped where two equal halves would have left 145px for it. */
 #quote-form .purpose-pair { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
+/* A caption's line count depends on the font the system actually resolves, so the
+   same pair wraps on one platform and not on another. Stretch both labels to the
+   row and push their contents down: the controls then share a baseline whatever
+   the captions do. Without this, a two-line caption drops its own control by one
+   line height and breaks the pair, which only shows up on wider system fonts. */
+#quote-form .row-pair label { align-self: stretch; justify-content: flex-end; }
 /* A filament row is a nested `.fields`: it keeps its own two columns. */
 #quote-form .fields.filament-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #quote-form .fields.filament-row > label { grid-column: auto; }

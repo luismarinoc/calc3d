@@ -26,7 +26,10 @@ const narrowControlBudget = 260;
 // dense grid left 1219.88px, and three more lines come out of it -- Trabajo collapses
 // to one row, Precio de venta to two, and the two closing actions share one row -- so
 // the budget tightens to a form that stays near a single 1050px screen of controls.
-const formHeightBudget = 1050;
+// Headroom over the ~1020px macOS measurement: CI resolves wider system fonts, so
+// several captions take two lines there and the form grows about 30px. The budget
+// still pins the reduction that matters -- the form was 1625px before this layout.
+const formHeightBudget = 1100;
 
 /** At 1280x800 the short numeric fields share a row and none of them is overwide. */
 async function denseNumericGrid(page) {
