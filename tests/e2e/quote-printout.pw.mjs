@@ -22,6 +22,12 @@ async function interceptPrint(page) {
   });
 }
 const prints = page => page.evaluate(() => window.__prints);
+/**
+ * The button may save before printing, so the click resolves before the sheet is accounted for.
+ * The print list is the only signal that the handler finished; without it a reprint assertion
+ * races the save it is meant to rule out.
+ */
+const printsSettle = (page, count) => page.waitForFunction(n => window.__prints.length >= n, count);
 
 test('the printed sheet carries the saved quotation and leaves the editing page behind', async ({ page }) => {
   await page.goto('/');
@@ -170,7 +176,7 @@ test('the print filename carries the number, the job and the client, and the tit
   expect(await page.title()).toBe(BASE_TITLE);
 });
 
-test('asking for the printout saves exactly one record and prints that record', async ({ page }) => {
+test('a single request for the printout saves exactly one record and prints that record', async ({ page }) => {
   await page.goto('/');
   await ready(page);
   expect(await remoteQuotes(page)).toEqual([]);
@@ -205,6 +211,117 @@ test('a failed save prints nothing and leaves the page as it was', async ({ page
   await page.locator('#print-quote').click();
   await expect(page.locator('#feedback')).toContainText('COT-000001');
   expect(await prints(page)).toHaveLength(1);
+});
+
+test('reprinting the same quotation does not mint a second number', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('#title').fill('Soporte de escritorio');
+  await page.locator('#grams').blur();
+  await interceptPrint(page);
+
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+  // A reprint of the very same quotation: the folio is a commercial correlative, not a counter
+  // of print dialogs. Nothing was edited, so nothing new may be registered.
+  await page.locator('#print-quote').click();
+  await printsSettle(page, 2);
+  const records = await remoteQuotes(page);
+  expect(records).toHaveLength(1);
+  expect(records[0].number).toBe('COT-000001');
+  expect(await prints(page)).toEqual([
+    `cotizacion-COT-000001-soporte-de-escritorio-${isoDay(new Date())}`,
+    `cotizacion-COT-000001-soporte-de-escritorio-${isoDay(new Date())}`,
+  ]);
+  expect(await page.locator('#history-list .history-item').count()).toBe(1);
+});
+
+test('Guardar then PDF registers the quotation once', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('#title').fill('Soporte de escritorio');
+  await page.locator('#grams').blur();
+  await interceptPrint(page);
+  await page.locator('#save').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+  await page.locator('#print-quote').click();
+  await printsSettle(page, 1);
+  expect(await remoteQuotes(page)).toHaveLength(1);
+  expect(await prints(page)).toEqual([`cotizacion-COT-000001-soporte-de-escritorio-${isoDay(new Date())}`]);
+});
+
+// S5 registers every delivered sheet, and the server has no UPDATE path for a quotation, so an
+// edited one can only be registered anew. Neither outcome may be silent: the reprint says it
+// stored nothing, and the new registration names the folio it did not touch.
+test('a reprint says it registered nothing, and an edited quotation says it is a new one', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('#title').fill('Soporte de escritorio');
+  await page.locator('#grams').blur();
+  await interceptPrint(page);
+
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('Número COT-000001');
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('Se reimprimió COT-000001');
+  await expect(page.locator('#feedback')).not.toContainText('COT-000002');
+
+  await page.locator('#title').fill('Soporte de escritorio reforzado');
+  await page.locator('#grams').blur();
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('Número COT-000002');
+  await expect(page.locator('#feedback')).toContainText('COT-000001 no se modificó');
+  const records = await remoteQuotes(page);
+  expect(records.map(row => row.number).sort()).toEqual(['COT-000001', 'COT-000002']);
+  expect(records.find(row => row.number === 'COT-000001').title).toBe('Soporte de escritorio');
+});
+
+test('a copy opened from the history never reuses the original folio', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.locator('#title').fill('Soporte de escritorio');
+  await page.locator('#grams').blur();
+  await interceptPrint(page);
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+
+  // «Abrir copia» restores the same values, so remembering the folio by content alone would
+  // call this a reprint. It is a different quotation and must be registered as one.
+  await page.getByRole('tab', { name: 'Historial' }).click();
+  await page.getByRole('button', { name: 'Abrir copia' }).click();
+  await expect(page.locator('#feedback')).toContainText('Copia abierta de COT-000001');
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('Número COT-000002');
+  const records = await remoteQuotes(page);
+  expect(records.map(row => row.number).sort()).toEqual(['COT-000001', 'COT-000002']);
+  expect((await prints(page))[1]).toBe(`cotizacion-COT-000002-soporte-de-escritorio-${isoDay(new Date())}`);
+});
+
+// Advisory: Cmd+P without the button put a numberless sheet, or a `TOTAL $0` one for a
+// non-sale purpose, on paper. With no folio there is no quotation to hand over, so no sheet.
+test('printing a draft with no folio puts no sheet on paper', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#quote-sheet')).toBeHidden();
+
+  await page.emulateMedia({ media: 'screen' });
+  for (const purpose of ['internal', 'gift']) {
+    await page.locator('#purpose').selectOption(purpose);
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('#quote-sheet'), purpose).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+  }
+
+  // Once the folio exists the sheet is exactly what prints.
+  await page.locator('#purpose').selectOption('sale');
+  await interceptPrint(page);
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#quote-sheet')).toBeVisible();
+  await expect(page.locator('#quote-sheet')).toContainText('COT-000001');
+  await page.emulateMedia({ media: 'screen' });
 });
 
 test('the printout is offered for a draft that has a sale price, and withheld otherwise', async ({ page }) => {

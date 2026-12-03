@@ -97,6 +97,14 @@ let catalog = [];
 let pinnedSpool = null;
 const catalogError = document.querySelector('#purchase-catalog-error');
 let current;
+/**
+ * The quotation already registered and on screen: its folio, the moment it was registered and a
+ * fingerprint of the data that reached the record. Memory only, never persisted: a reload starts
+ * an unregistered draft, which is what it is.
+ */
+let registered = null;
+/** Everything the record is built from, so an untouched quotation reprints its own folio. */
+const quoteFingerprint = () => JSON.stringify([values(), clientValues()]);
 const tabs = [document.querySelector('#calculator-tab'), document.querySelector('#history-tab')];
 const panels = [document.querySelector('#calculator-panel'), document.querySelector('#history-panel')];
 function showView(index, focus = false) {
@@ -435,6 +443,12 @@ function adjustmentLabel(label, type, value) {
 }
 function renderQuoteSheet(number = '', issuedAt = new Date()) {
   const result = current?.error ? null : current?.result;
+  // With no folio there is no quotation to hand over, so nothing goes on paper: printing from
+  // the browser's own Cmd+P would otherwise sheet an unnumbered draft, or a zero total for a
+  // purpose that has no sale price. Inline `!important` is what overrides the print rule here.
+  const sheet = document.querySelector('#quote-sheet');
+  if (number) sheet.style.removeProperty('display');
+  else sheet.style.setProperty('display', 'none', 'important');
   document.querySelector('#sheet-number').textContent = ['Cotización', number].filter(Boolean).join(' ');
   document.querySelector('#sheet-issued').textContent = `Emitida el ${sheetDate.format(issuedAt)}`;
   document.querySelector('#sheet-valid').textContent = `Válida hasta el ${sheetDate.format(addDays(issuedAt, QUOTE_VALID_DAYS))}`;
@@ -482,14 +496,27 @@ document.querySelector('#print-quote').addEventListener('click', async () => {
   const button = document.querySelector('#print-quote');
   if (button.disabled) return;
   // The `COT-` number is minted by the server on save, so every sheet handed out is registered.
-  const outcome = await saveQuote();
-  if (!outcome) return;
-  const issuedAt = new Date();
-  renderQuoteSheet(outcome.record.number, issuedAt);
+  // A reprint is not a new quotation, though: the folio is a commercial correlative, not a count
+  // of print dialogs, and asking for the same PDF again — or cancelling the dialog and retrying —
+  // must not burn a number or duplicate the record. Only an unregistered quotation, or one edited
+  // since it was registered, reaches the server.
+  let quote = registered?.fingerprint === quoteFingerprint() ? registered : null;
+  if (quote) {
+    document.querySelector('#feedback').textContent =
+      `Se reimprimió ${quote.number} sin registrar otra cotización.`;
+  } else {
+    if (!await saveQuote()) return;
+    quote = registered;
+    if (!quote) return;
+  }
+  renderQuoteSheet(quote.number, quote.issuedAt);
   const previous = document.title;
-  document.title = printFilename(outcome.record.number, issuedAt);
-  // Restored whether the dialog printed or was cancelled: the page keeps its own name.
-  try { window.print(); } finally { document.title = previous; }
+  document.title = printFilename(quote.number, quote.issuedAt);
+  // Restored whether the dialog printed or was cancelled: the page keeps its own name. A print
+  // that throws is the browser refusing the dialog, not a failure of the quotation, so it is not
+  // left as an unhandled rejection.
+  try { window.print(); } catch { /* Nothing was delivered; the page stays as it was. */ }
+  finally { document.title = previous; }
 });
 function canSaveSpool() {
   return catalog.some(item => item.id === spoolSelect.value) ||
@@ -608,6 +635,9 @@ function renderHistory() {
       try {
       const saved = await repositories.quotes.get(record.id);
       if (!saved || !accessible) return;
+      // A copy carries the original's values, so content alone would mistake it for a reprint.
+      // It is a different quotation and must earn its own folio.
+      registered = null;
       setClient(saved.client);
       // A record saved before workmanship, shipping or multi-filament existed must not
       // inherit the draft's values: the loop below assigns only the keys the record has.
@@ -704,6 +734,10 @@ async function saveQuote() {
   render();
   const feedback = document.querySelector('#feedback');
   if (current.error || settings.error || !canSaveSpool()) { feedback.textContent = settings.error || 'Selecciona una bobina disponible antes de guardar.'; return null; }
+  // Taken before the request, while the form still matches the calculation being saved: an edit
+  // typed during the wait belongs to the next quotation, not to this record.
+  const fingerprint = quoteFingerprint();
+  const previous = registered;
   saving = true; render();
   try {
     // Refresh before saving: an edited active printer must not silently alter a draft.
@@ -715,7 +749,14 @@ async function saveQuote() {
     const source = repositories;
     const outcome = await source.quotes.save(current, clientValues());
     if (!accessible || repositories !== source) return null;
-    feedback.textContent = `Cálculo guardado en tu cuenta. Número ${outcome.record.number}.`;
+    // The quotation table has no UPDATE path, so an edited quotation cannot keep its folio and
+    // be rewritten; it can only be registered anew. That is said out loud, because the owner
+    // must never discover a second folio by surprise, and the first one is left untouched.
+    const replaced = previous && previous.number !== outcome.record.number
+      ? ` Cambió respecto de ${previous.number}, así que quedó registrada como una cotización nueva; ${previous.number} no se modificó.`
+      : '';
+    registered = { number: outcome.record.number, issuedAt: new Date(), fingerprint };
+    feedback.textContent = `Cálculo guardado en tu cuenta. Número ${outcome.record.number}.${replaced}`;
     historyRecords = [outcome.record, ...historyRecords];
     renderHistory();
     try {
@@ -725,7 +766,7 @@ async function saveQuote() {
     } catch {
       if (accessible && repositories === source) {
         historyError = 'No se pudo actualizar el historial; recarga para reintentar.';
-        feedback.textContent = `Cálculo guardado en tu cuenta. Número ${outcome.record.number}; no se pudo actualizar el historial. Recarga para reintentar.`;
+        feedback.textContent = `Cálculo guardado en tu cuenta. Número ${outcome.record.number}; no se pudo actualizar el historial. Recarga para reintentar.${replaced}`;
         renderHistory();
       }
     }
@@ -745,6 +786,7 @@ form.addEventListener('submit', (event) => {
 });
 document.querySelector('#start-current').addEventListener('click', () => {
   form.reset();
+  registered = null;
   pinnedSpool = null;
   spoolPicker.sync();
   resetPrinter();
@@ -759,6 +801,7 @@ document.querySelector('#start-current').addEventListener('click', () => {
 });
 function initializeDraft() {
   // Browser form restoration must not silently turn an ordinary reload into a historical calculation.
+  registered = null;
   setClient();
   pinnedSpool = null;
   resetPrinter();
@@ -774,7 +817,7 @@ window.addEventListener('pageshow', (event) => {
 function clearAccount() {
   accessible = false; catalogRole = null; repositories = null; printerState = null; historyRecords = []; historyError = ''; settings.error = null;
   catalog = []; pinnedSpool = null; spoolSelect.replaceChildren(); spoolPicker.render([], true); printerSelect.replaceChildren(); pinnedPrinter = null;
-  historicalCopy = false; document.querySelector('#printer-name-current').textContent = '';
+  historicalCopy = false; registered = null; document.querySelector('#printer-name-current').textContent = '';
   setClient(); form.reset(); clearFilaments(); refreshFilamentOptions(); syncFilamentRows();
   document.querySelector('#result-content').replaceChildren(); showSectionAmounts(null);
   catalogError.hidden = true; catalogError.firstChild.textContent = '';
