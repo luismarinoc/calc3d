@@ -361,3 +361,66 @@ test('profile repository guard rejects before calls and after returned protected
       : changed.repo.spoolProfiles.updateProfile(profileId, profileInput, 1), /cuenta/);
   }
 });
+
+const quoteId = '33333333-3333-4333-8333-333333333333';
+const quoteEvaluated = { title: 'Pieza', spoolId: 'demo', form: { purpose: 'sale' }, input: { purpose: 'sale' }, result: { totalCost: 2, finalPrice: 4 } };
+const quoteEdited = { ...quoteEvaluated, title: 'Pieza editada', input: { purpose: 'sale', grams: 20 }, result: { totalCost: 4, finalPrice: 8 } };
+const quoteRow = { id: quoteId, saved_at: '2026-01-01T00:00:00Z', updated_at: null, revision: 1, number: 'COT-000079',
+  client: { name: 'Ana', phone: '', email: '' }, title: quoteEvaluated.title, spool_id: 'demo',
+  form: quoteEvaluated.form, input: quoteEvaluated.input, result: quoteEvaluated.result };
+
+test('quote update keeps folio, issue date and identifier, advances the revision and records the change', async () => {
+  const h = harness();
+  const repo = createRemoteRepositories(h.client, owner);
+  h.responses.set('calc3d_quotes', { data: [quoteRow], error: null });
+  const before = (await repo.quotes.list())[0];
+  assert.deepEqual([before.revision, before.updatedAt], [1, null]);
+  const row = { ...quoteRow, title: quoteEdited.title, input: quoteEdited.input, result: quoteEdited.result,
+    revision: 2, updated_at: '2026-01-02T03:04:05Z' };
+  h.responses.set('calc3d_update_quote', { data: row, error: null });
+  const updated = await repo.quotes.update(quoteId, 1, quoteEdited, { name: ' Ana ' });
+  assert.deepEqual(h.calls.find(([name]) => name === 'calc3d_update_quote'),
+    ['calc3d_update_quote', { quote_id: quoteId, payload: { ...quoteEdited, client: quoteRow.client }, expected_revision: 1 }]);
+  assert.deepEqual([updated.record.id, updated.record.number, updated.record.savedAt],
+    [before.id, before.number, before.savedAt]);
+  assert.equal(updated.record.revision, 2);
+  assert.equal(updated.record.updatedAt, '2026-01-02T03:04:05Z');
+  assert.deepEqual(updated.record.result, quoteEdited.result);
+  // A quotation stored before the mutation migration carries neither column.
+  const { updated_at: _absent, revision: _initial, ...legacy } = quoteRow;
+  h.responses.set('calc3d_quotes', { data: [legacy], error: null });
+  const [mapped] = await repo.quotes.list();
+  assert.deepEqual([mapped.revision, mapped.updatedAt], [1, null]);
+  assert.equal(mapped.number, 'COT-000079');
+  // The deletion returns the removed row; the folio it consumed is the server's business.
+  h.responses.set('calc3d_delete_quote', { data: quoteRow, error: null });
+  const removed = await repo.quotes.remove(quoteId, 1);
+  assert.deepEqual(h.calls.find(([name]) => name === 'calc3d_delete_quote'),
+    ['calc3d_delete_quote', { quote_id: quoteId, expected_revision: 1 }]);
+  assert.deepEqual(removed, { ok: true, record: { ...before, revision: 1, updatedAt: null } });
+});
+
+test('stale revision, invalid payload or empty mutation response never claim a quote was changed', async () => {
+  const h = harness();
+  const repo = createRemoteRepositories(h.client, owner);
+  h.responses.set('calc3d_quotes', { data: [quoteRow], error: null });
+  const before = await repo.quotes.list();
+  await assert.rejects(repo.quotes.update(quoteId, 1, { ...quoteEdited, title: '' }), /No se puede guardar un c[áa]lculo inv[áa]lido/);
+  await assert.rejects(repo.quotes.update('not-a-uuid', 1, quoteEdited), { name: 'TypeError' });
+  await assert.rejects(repo.quotes.update(quoteId, 0, quoteEdited), { name: 'TypeError' });
+  await assert.rejects(repo.quotes.remove(quoteId, -1), { name: 'TypeError' });
+  assert.equal(h.calls.some(([name]) => name === 'calc3d_update_quote' || name === 'calc3d_delete_quote'), false);
+  const conflict = Object.assign(new Error('Quote revision conflict'), { code: '40001' });
+  h.responses.set('calc3d_update_quote', { data: null, error: conflict });
+  h.responses.set('calc3d_delete_quote', { data: null, error: conflict });
+  await assert.rejects(repo.quotes.update(quoteId, 1, quoteEdited), { message: 'La cotización cambió; recarga antes de guardar.' });
+  await assert.rejects(repo.quotes.remove(quoteId, 1), { message: 'La cotización cambió; recarga antes de guardar.' });
+  // An empty response, or one that did not advance the revision, cannot be reported as stored.
+  h.responses.set('calc3d_update_quote', { data: null, error: null });
+  await assert.rejects(repo.quotes.update(quoteId, 1, quoteEdited), /No se pudo guardar/);
+  h.responses.set('calc3d_update_quote', { data: { ...quoteRow, updated_at: '2026-01-02T03:04:05Z' }, error: null });
+  await assert.rejects(repo.quotes.update(quoteId, 1, quoteEdited), /No se pudo guardar/);
+  h.responses.set('calc3d_delete_quote', { data: null, error: null });
+  await assert.rejects(repo.quotes.remove(quoteId, 1), /No se pudo guardar/);
+  assert.deepEqual(await repo.quotes.list(), before);
+});

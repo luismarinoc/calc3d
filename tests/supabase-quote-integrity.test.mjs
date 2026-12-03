@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { calculateQuote } from '../src/domain/costs.mjs';
 import { calculateReferenceQuote } from '../src/domain/reference-costs.mjs';
 
+const mutations = '202612030001_calc3d_quote_mutations.sql';
 const paths = ['202610210001_calc3d_storage.sql', '202610210002_calc3d_invitations.sql', '202610260002_calc3d_quote_integrity.sql',
   '202611280001_calc3d_workmanship.sql', '202611280002_calc3d_shipping.sql',
   '202611280003_calc3d_filaments.sql'].map(name => resolve('supabase/migrations', name));
@@ -210,6 +211,69 @@ test('public admission derives new quote totals from input and preserves histori
     assert.deepEqual(JSON.parse(ok(auth(member, `select result::text from public.calc3d_save_quote(${literal(valid)});`))), valid.result);
     assert.equal(ok(auth(owner, 'select next_number from public.calc3d_quote_counters')), '31');
     assert.equal(ok(auth(member, 'select next_number from public.calc3d_quote_counters')), '2');
+  } finally {
+    if (started) call('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// S7/S8: the controlled update and delete paths, over the whole migration history in deployment
+// order. A quotation stored before the mutation migration keeps every value it had: the two new
+// columns are added, nothing is re-derived, and the unchanged insert path is compared across it.
+test('quote mutation RPCs update and delete without widening writes or rewriting stored quotations', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'calc3d-quote-mutations-'));
+  const data = join(root, 'data'); let started = false;
+  try {
+    call('initdb', ['-D', data, '-U', 'postgres', '-A', 'trust', '--no-instructions']);
+    const port = await portAvailable();
+    call('pg_ctl', ['-D', data, '-l', join(root, 'server.log'), '-o', `-c listen_addresses=127.0.0.1 -c unix_socket_directories='' -p ${port}`, '-w', 'start']);
+    started = true;
+    const base = ['-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose',
+      '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres'];
+    const psql = sql => spawnSync('psql', [...base, '-c', sql], { encoding: 'utf8' });
+    const ok = sql => { const r = psql(sql); assert.equal(r.status, 0, `exit=${r.status} stdout=${r.stdout} stderr=${r.stderr}`); return r.stdout.trim().split('\n').at(-1); };
+    const file = path => call('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(port), '-U', 'postgres', '-d', 'postgres', '-f', path]);
+    const failure = sql => {
+      const r = psql(sql);
+      assert.notEqual(r.status, 0, `expected a failure: ${r.stdout}`);
+      const parsed = r.stderr.match(/ERROR:\s+([0-9A-Z]{5}): ([^\n]+)/);
+      assert.ok(parsed, `unexpected failure shape: ${r.stderr}`);
+      return { state: parsed[1], message: parsed[2] };
+    };
+    const auth = (id, sql) => `set role authenticated; set request.jwt.claim.sub = '${id}'; ${sql}`;
+    ok(`create role anon nologin; create role authenticated nologin; create role service_role nologin;
+      create schema auth;
+      create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      insert into auth.users values ('${owner}','admin@example.com',now()),('${member}','member@example.com',now()),
+        ('22222222-2222-4222-8222-222222222222','outside@example.com',now());`);
+    const history = readdirSync(resolve('supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
+    assert.ok(history.includes(mutations), 'the quote mutation migration must ship with the suite');
+    for (const name of history.filter(name => name !== mutations)) file(resolve('supabase/migrations', name));
+    ok(auth(owner, `select public.calc3d_invite_user('member@example.com');`));
+    ok(auth(member, `select public.calc3d_claim_invitation();`));
+    // A quotation that exists before the migration, plus the insert path's own pre-migration behaviour.
+    const valid = payload('legacy', input);
+    const stored = JSON.parse(ok(auth(owner, `with saved as (select * from public.calc3d_save_quote(${literal(valid)}))
+      select to_jsonb(saved)::text from saved;`)));
+    const row = () => ok(auth(owner, `select to_jsonb(q)::text from public.calc3d_quotes q where q.number = '${stored.number}'`));
+    const beforeRow = row();
+    const beforeSave = ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(valid)});`));
+    const beforeCounter = Number(ok(auth(owner, `select next_number from public.calc3d_quote_counters where owner_id = '${owner}'`)));
+    const beforeRejections = [`'{}'::jsonb`, literal({ ...valid, title: '' }), literal({ ...valid, input: { ...input, grams: 'x' } })]
+      .map(argument => failure(auth(owner, `select public.calc3d_save_quote(${argument});`)));
+    file(resolve('supabase/migrations', mutations));
+    assert.equal(ok(auth(owner, `select (to_jsonb(q) - 'updated_at' - 'revision')::text from public.calc3d_quotes q where q.number = '${stored.number}'`)),
+      beforeRow, 'the mutation migration must not rewrite or re-derive an already stored quotation');
+    assert.equal(ok(auth(owner, `select coalesce(q.updated_at::text, 'null') || '|' || q.revision from public.calc3d_quotes q where q.number = '${stored.number}'`)),
+      'null|1', 'a quotation that was never modified keeps a null updated_at at revision 1');
+    // Differential on the untouched insert path: same result, same counter step, same rejections.
+    assert.equal(ok(auth(owner, `select result::text from public.calc3d_save_quote(${literal(valid)});`)), beforeSave);
+    assert.equal(Number(ok(auth(owner, `select next_number from public.calc3d_quote_counters where owner_id = '${owner}'`))), beforeCounter + 1);
+    assert.deepEqual([`'{}'::jsonb`, literal({ ...valid, title: '' }), literal({ ...valid, input: { ...input, grams: 'x' } })]
+      .map(argument => failure(auth(owner, `select public.calc3d_save_quote(${argument});`))), beforeRejections,
+      'the insert path must reject the same payloads with the same SQLSTATE and message');
+    file(resolve('supabase/tests/quote-mutations.sql'));
   } finally {
     if (started) call('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']);
     rmSync(root, { recursive: true, force: true });

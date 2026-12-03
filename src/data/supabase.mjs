@@ -16,9 +16,13 @@ const saved = result => {
   if (result.error) throw result.error;
   return normalizeRow(result.data) ?? missing();
 };
+// Rows stored before the mutation migration carry neither column: a quotation that was never
+// modified has no modification date, and its optimistic token is the initial revision.
 const quote = row => ({ id: row.id, savedAt: row.saved_at, number: row.number,
   client: row.client, title: row.title, spoolId: row.spool_id, form: row.form,
-  input: row.input, result: row.result });
+  input: row.input, result: row.result,
+  updatedAt: row.updated_at === undefined ? null : row.updated_at,
+  revision: row.revision === undefined ? 1 : row.revision });
 const purchase = row => ({ id: row.id, createdAt: row.created_at, date: row.purchase_date,
   supplier: row.supplier, notes: row.notes, lines: row.lines, total: row.total,
   spoolCount: row.spool_count });
@@ -274,6 +278,21 @@ export function createRemoteRepositories(client, session, accessService = create
       return { ok: true, brand: copy(row) };
     },
   };
+  // The quotation mutations share the save path's payload shape and its conflict translation.
+  async function quoteWrite(name, args) {
+    try { return await write(name, args); }
+    catch (error) {
+      if (error?.code === '40001') throw new Error('La cotización cambió; recarga antes de guardar.');
+      throw error;
+    }
+  }
+  function quotePayload(evaluated, clientFields) {
+    if (!evaluated?.result || evaluated.error || !evaluated.title || !evaluated.spoolId || !evaluated.input || !evaluated.form) throw new Error('No se puede guardar un cálculo inválido.');
+    const normalized = normalizeClient(clientFields);
+    if (normalized.error) throw new Error(normalized.error);
+    return { title: evaluated.title, spoolId: evaluated.spoolId, form: evaluated.form,
+      input: evaluated.input, result: evaluated.result, client: normalized.client };
+  }
   async function saveBrand(payload, id, expectedRevision) {
     let row;
     try { row = await write('calc3d_save_brand', { payload, brand_id: id, expected_revision: expectedRevision }); }
@@ -425,14 +444,27 @@ export function createRemoteRepositories(client, session, accessService = create
     supplierReferences,
     brands,
     quotes: {
-      async list() { return copy((await read('calc3d_quotes', 'id,saved_at,number,client,title,spool_id,form,input,result', 'saved_at')).map(quote)); },
+      async list() { return copy((await read('calc3d_quotes', 'id,saved_at,updated_at,revision,number,client,title,spool_id,form,input,result', 'saved_at')).map(quote)); },
       async get(id) { return (await this.list()).find(item => item.id === id) ?? null; },
       async save(evaluated, clientFields = {}) {
-        if (!evaluated?.result || evaluated.error || !evaluated.title || !evaluated.spoolId || !evaluated.input || !evaluated.form) throw new Error('No se puede guardar un cálculo inválido.');
-        const normalized = normalizeClient(clientFields);
-        if (normalized.error) throw new Error(normalized.error);
-        const row = await write('calc3d_save_quote', { payload: { title: evaluated.title, spoolId: evaluated.spoolId,
-          form: evaluated.form, input: evaluated.input, result: evaluated.result, client: normalized.client } });
+        const row = await write('calc3d_save_quote', { payload: quotePayload(evaluated, clientFields) });
+        if (!row.id || !row.number || !row.saved_at) missing();
+        return { ok: true, record: copy(quote(row)) };
+      },
+      // The identity and its optimistic revision come first: the server keeps the folio and the
+      // issue date, re-derives every amount and refuses a stale write instead of overwriting it.
+      async update(id, expectedRevision, evaluated, clientFields = {}) {
+        validArchiveTarget(id, expectedRevision, 'cotización');
+        const payload = quotePayload(evaluated, clientFields);
+        const row = await quoteWrite('calc3d_update_quote', { quote_id: id, payload, expected_revision: expectedRevision });
+        if (!row.id || !row.number || !row.saved_at || !row.updated_at ||
+            row.revision !== expectedRevision + 1) missing();
+        return { ok: true, record: copy(quote(row)) };
+      },
+      // Real deletion: the row leaves the history, and its folio stays consumed server-side.
+      async remove(id, expectedRevision) {
+        validArchiveTarget(id, expectedRevision, 'cotización');
+        const row = await quoteWrite('calc3d_delete_quote', { quote_id: id, expected_revision: expectedRevision });
         if (!row.id || !row.number || !row.saved_at) missing();
         return { ok: true, record: copy(quote(row)) };
       },
