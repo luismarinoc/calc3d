@@ -20,12 +20,34 @@
       <button id="history-tab" type="button" role="tab" aria-controls="history-panel" aria-selected="false" tabindex="-1">Historial</button>
     </div>
     <div id="calculator-panel" role="tabpanel" aria-labelledby="calculator-tab" class="workspace">
-      <!-- Only reaches paper: the sheet has to say what it quotes and for whom. -->
-      <div id="print-header" hidden>
-        <h2 id="print-title"></h2>
-        <p id="print-client"></p>
-        <p id="print-date"></p>
-      </div>
+      <!-- The only region that reaches paper: the quotation as the client receives it. The
+           owner's costing panel is hidden by the print stylesheet and never printed. -->
+      <section id="quote-sheet" aria-label="Cotización para el cliente" hidden>
+        <div class="sheet-head">
+          <p class="sheet-brand">calc<span>3D</span><small>TBEMA Impresión 3D</small></p>
+          <div class="sheet-folio">
+            <h2 id="sheet-number"></h2>
+            <p><span id="sheet-issued"></span><br><span id="sheet-valid"></span></p>
+          </div>
+        </div>
+        <div class="sheet-rule"></div>
+        <dl class="sheet-facts">
+          <dt id="sheet-client-term">Cliente</dt>
+          <dd id="sheet-client"></dd>
+          <dt>Trabajo</dt>
+          <dd id="sheet-job"></dd>
+        </dl>
+        <div class="sheet-price">
+          <!-- Discount, surcharge and shipping exist here only when their amount is not zero. -->
+          <div class="sheet-adjust" id="sheet-adjust"></div>
+          <div class="sheet-total"><span>Total</span><strong id="sheet-total"></strong></div>
+          <p class="sheet-terms">Valores en pesos chilenos. No incluye IVA.</p>
+        </div>
+        <div class="sheet-foot">
+          <span><strong>Calc3D · TBEMA Impresión 3D</strong></span>
+          <span id="sheet-contact"></span>
+        </div>
+      </section>
       <form id="quote-form" novalidate>
         <input id="calculationMode" name="calculationMode" type="hidden" value="reference">
         <div id="legacy-notice" class="historical-notice" role="note" hidden>
@@ -160,7 +182,8 @@
           <p id="internal-note" class="hint" hidden>Uso interno: sin precio de venta, ganancia ni ajustes comerciales. Los valores comerciales se reinician al cambiar de propósito.</p>
           <p id="form-error" class="error" role="alert" hidden></p>
           <button id="save" class="primary" type="submit">Guardar cálculo de prueba</button>
-          <button id="print-quote" class="secondary-action" type="button">Descargar cotización PDF</button>
+          <button id="print-quote" class="secondary-action" type="button" aria-describedby="print-note">Descargar cotización PDF</button>
+        <p id="print-note" class="hint" hidden></p>
           <p id="feedback" role="status" aria-live="polite"></p>
         </div>
       </form>

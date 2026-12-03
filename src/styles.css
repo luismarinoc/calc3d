@@ -220,25 +220,48 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
 .secondary-action { width: 100%; min-height: 44px; background: transparent; color: var(--text); border: 1px solid #aeaa9e; border-radius: 6px; padding: 8px; font-weight: 600; }
 .secondary-action:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
 
-/* On paper the quotation is the document; the editing page around it is not. The dark
-   surface would also drink a cartridge, so the sheet prints as ink on white. */
+/* The PDF button needs room for the reason it is withheld; the two-action close keeps its row. */
+#quote-form #print-note { grid-column: 1 / -1; margin: 0; }
+
+/* On paper the quotation is the document, and nothing else is: the editing page, the actions
+   and the owner's costing panel all stay on screen. The dark fills would also drink a
+   cartridge, so the sheet prints as ink on white. Every rule here is scoped to the print
+   region, because this stylesheet is shared with settings.html and spools.html. */
+@page { size: A4; margin: 16mm; }
 @media print {
-  .topbar, .tabs, .intro, #quote-form, #history-panel, .result > .hint { display: none !important; }
-  #print-header { display: block !important; margin-bottom: 16px; }
-  #print-header h2 { font-size: 18px; margin: 0 0 4px; }
-  #print-header p { margin: 0; font-size: 13px; }
-  #print-client:empty, #print-title:empty { display: none; }
+  .topbar, .tabs, .intro, #quote-form, #history-panel, .result { display: none !important; }
   body { background: #fff; color: var(--text); }
   .shell { padding: 0; max-width: none; }
   .workspace { display: block; }
-  .result { position: static; max-height: none; overflow: visible; background: transparent; border: 0; padding: 0; }
-  .result-head span, .section-amount { color: var(--text); }
-  .result-row { border-bottom: 1px solid #ccc; }
-  .result-row span, .result-row strong { color: var(--text); }
-  .result-row.reference-row span, .result-row.reference-row strong { color: #555; }
-  .result-row.sale-total { background: transparent; border: 1px solid var(--text); }
-  .result-row.sale-total span, .result-row.sale-total strong { color: var(--text); }
-  .result-row:has(.share)::after { display: none; }
+  /* A4 minus its margins, so the price sits at the foot of the page, not under the facts. */
+  #quote-sheet { display: flex !important; flex-direction: column; min-height: 240mm; font-size: 14px; line-height: 1.45; }
+  /* The identity opens the sheet and never competes with the folio beside it. */
+  #quote-sheet .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  #quote-sheet .sheet-brand { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.05em; }
+  #quote-sheet .sheet-brand span { color: var(--accent); }
+  #quote-sheet .sheet-brand small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  #quote-sheet .sheet-folio { text-align: right; }
+  #quote-sheet .sheet-folio h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  #quote-sheet .sheet-folio p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  #quote-sheet .sheet-rule { height: 1px; background: var(--line); margin-top: 22px; }
+  /* Two facts, two rows. No cards and no columns the client does not need. */
+  #quote-sheet .sheet-facts { margin: 26px 0 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px 20px; }
+  #quote-sheet .sheet-facts dt { margin: 0; padding-top: 2px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 650; }
+  #quote-sheet .sheet-facts dd { margin: 0; font-size: 15px; }
+  /* The price is the only figure on the sheet, so it can be large without competing. */
+  #quote-sheet .sheet-price { margin-top: auto; padding-top: 32px; }
+  #quote-sheet .sheet-adjust { display: grid; gap: 6px; }
+  #quote-sheet .sheet-adjust:not(:empty) { margin-bottom: 14px; }
+  #quote-sheet .sheet-adjust > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  #quote-sheet .sheet-adjust strong { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  #quote-sheet .sheet-total { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-top: 14px; border-top: 2px solid var(--text); }
+  #quote-sheet .sheet-total span { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--muted); }
+  #quote-sheet .sheet-total strong { font-size: 34px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  #quote-sheet .sheet-terms { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  #quote-sheet .sheet-foot { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: var(--muted); }
+  #quote-sheet .sheet-foot strong { color: var(--text); font-weight: 650; }
+  /* No shop contact loaded: the line is omitted rather than shown as a blank. */
+  #quote-sheet .sheet-foot span:empty { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
