@@ -12,9 +12,39 @@ async function waitForCatalog(page) {
   await expect(page.locator('.account-nav')).toBeVisible();
 }
 
-// The workbench form is intentionally tall, so the page height is no longer
-// budgeted. The requirement it replaces is that the summary panel stays inside
-// the viewport at 1280x800 even with the form scrolled to the bottom.
+// The control grid is dense: a short numeric field takes the width its value needs
+// instead of the whole section body, so `#quote-form` has a height budget again and
+// the named numeric fields share one row. The summary panel must still stay inside
+// the viewport at 1280x800 with the form scrolled to the bottom.
+const denseRow = ['hours', 'minutes', 'errorPercent', 'extraProductionCost'];
+const narrowControls = ['grams', 'hours', 'minutes', 'errorPercent', 'extraProductionCost', 'customerSupportMinutes'];
+// At 1280x800 twelve tracks over the 744px body make a 3-track field ~177px wide. A
+// control holding a percentage or a CLP amount never needs 260px.
+const narrowControlBudget = 260;
+// The one-field-per-row form measured ~1900px. Sharing rows has to buy back a third
+// of that, otherwise the scroll the request is about is still there. Second pass: the
+// dense grid left 1219.88px, and three more lines come out of it -- Trabajo collapses
+// to one row, Precio de venta to two, and the two closing actions share one row -- so
+// the budget tightens to a form that stays near a single 1050px screen of controls.
+const formHeightBudget = 1050;
+
+/** At 1280x800 the short numeric fields share a row and none of them is overwide. */
+async function denseNumericGrid(page) {
+  const boxes = {};
+  for (const id of [...new Set([...denseRow, ...narrowControls])]) boxes[id] = await page.locator(`#${id}`).boundingBox();
+  const form = await page.locator('#quote-form').boundingBox();
+  console.log('dense grid geometry', { formHeight: form.height, boxes });
+  const [anchor, ...rest] = denseRow;
+  for (const id of rest) {
+    expect(Math.abs(boxes[id].y - boxes[anchor].y), `${id} shares the ${anchor} row`).toBeLessThanOrEqual(1);
+  }
+  for (const id of narrowControls) {
+    expect(boxes[id].width, `${id} is not overwide`).toBeLessThan(narrowControlBudget);
+    expect(boxes[id].width, `${id} touch width`).toBeGreaterThanOrEqual(44);
+  }
+  expect(form.height, 'quote form height budget').toBeLessThan(formHeightBudget);
+}
+
 async function summaryStaysVisible(page) {
   const size = page.viewportSize();
   const summary = page.locator('aside.result');
@@ -71,6 +101,7 @@ test('desktop complete draft keeps the summary visible with reference results an
     const dimensions = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, width: document.documentElement.scrollWidth }));
     console.log('desktop initial dimensions', dimensions);
     expect(dimensions.width).toBeLessThanOrEqual(1280);
+    await denseNumericGrid(page);
     await bounds(page, primary, true);
     await summaryStaysVisible(page);
     await page.screenshot({ path: info.outputPath('compact-desktop-1280x800.png') });
@@ -132,8 +163,8 @@ test('tabs use keyboard navigation and save/open-copy never writes on navigation
 const pairedRows = [['hours', 'minutes'], ['discountType', 'discountValue'], ['surchargeType', 'surchargeValue']];
 const singleRows = ['grams', 'extraProductionCost'];
 
-// Sections stack vertically, so controls no longer share a row across columns.
-// What the layout still owes is alignment inside each .row-pair and every
+// Controls share rows again, now inside one section instead of across three form
+// columns. What the layout still owes is alignment inside each .row-pair and every
 // caption hugging its own control with the same gap window.
 async function alignedPairedRows(page) {
   const positions = await page.evaluate(ids => Object.fromEntries(ids.map(id => {
@@ -178,6 +209,7 @@ test('fields have breathing room and paired controls align', async ({ page }, in
   expect(extras.height).toBeGreaterThanOrEqual(44);
   if (info.project.name === 'chromium-desktop') {
     await alignedPairedRows(page);
+    await denseNumericGrid(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     // Each section is its own grid: the gap now separates the sticky label
     // column from the controls instead of the three former form columns.

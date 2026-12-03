@@ -70,8 +70,12 @@ test('discount and surcharge each align their own type and value in one row', as
   await page.goto('/');
   await expect(page.locator('#spoolId option')).toHaveCount(1);
   await expect(page.locator('.account-nav')).toBeVisible();
-  const multiplier = await page.locator('#multiplierPreset').boundingBox();
-  let previousBottom = multiplier.y + multiplier.height;
+  // The chain starts at the discount row itself. Seeding it from `#multiplierPreset`
+  // made the first iteration assert "discount strictly below the multiplier", which was
+  // the retired one-block-per-row layout: the multiplier is narrow now and the discount
+  // pair rides its row, a positive requirement `shared-rows.pw.mjs` pins at 1280 and
+  // 1440. What this test promises -- each pair below the previous one -- is unchanged.
+  let previousBottom = null;
   for (const prefix of ['discount', 'surcharge']) {
     const type = page.locator(`#${prefix}Type`);
     const value = page.locator(`#${prefix}Value`);
@@ -81,7 +85,7 @@ test('discount and surcharge each align their own type and value in one row', as
     const right = await value.boundingBox();
     expect(Math.abs(left.y - right.y), `${prefix} paired row`).toBeLessThanOrEqual(1);
     expect(right.x).toBeGreaterThan(left.x + left.width);
-    expect(left.y).toBeGreaterThan(previousBottom);
+    if (previousBottom !== null) expect(left.y).toBeGreaterThan(previousBottom);
     expect(left.height).toBeGreaterThanOrEqual(44);
     expect(right.height).toBeGreaterThanOrEqual(44);
     previousBottom = right.y + right.height;
