@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calc3D · Grilla densa</title>
+<style>
+  /* Tokens read from src/styles.css (the live light palette), not from the stale
+     design/system.md, which still describes the retired dark surfaces. */
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --panel: #f5f3ef;
+    --line: #d6d2c8;
+    --text: #1b1d1a;
+    --muted: #55594f;
+    --accent: #7a4f14;
+    --error: #8c2f22;
+    --control: #f0ede7;
+    --control-line: #aeaa9e;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.3; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .topbar {
+    border-bottom: 1px solid var(--line); padding: 5px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    color: var(--muted); font-size: 13px; min-height: 42px;
+  }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -.06em; text-decoration: none; }
+  .brand span { color: var(--accent); }
+  .shell { max-width: 1440px; margin: auto; padding: 16px 24px 20px; }
+  .intro { display: flex; align-items: baseline; gap: 16px; margin-bottom: 6px; }
+  h1 { font-size: 21px; line-height: 1.25; letter-spacing: -.025em; margin: 0; }
+  .intro p { margin: 0; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .tabs button { min-width: 112px; min-height: 44px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 650; }
+  .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
+  form, aside { min-width: 0; }
+
+  /* The workbench keeps its sticky label column; what changes is the control grid
+     inside each section body: twelve tracks instead of two, so short numeric
+     fields sit side by side at a width that matches the value they hold. */
+  form > section { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 20px; padding: 10px 0; border-top: 1px solid var(--line); }
+  form > section:first-of-type { border-top: 0; padding-top: 0; }
+  .section-head { position: sticky; top: 12px; align-self: start; margin: 0; }
+  .section-head > span:first-child, .result-head span { color: var(--accent); font-size: 11px; letter-spacing: .08em; font-weight: 700; text-transform: uppercase; }
+  .section-head h2, .result-head h2 { font-size: 16px; letter-spacing: -.015em; margin: 0; font-weight: 650; }
+  .section-head h2 { font-size: 14px; margin-top: 2px; }
+  .section-amount { display: block; margin-top: 8px; color: var(--accent); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .section-body { min-width: 0; display: grid; gap: 8px; align-content: start; }
+
+  .fields { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
+  .fields > * { grid-column: span 3; }
+  .span-2 { grid-column: span 2 !important; }
+  .span-4 { grid-column: span 4 !important; }
+  .span-5 { grid-column: span 5 !important; }
+  .span-6 { grid-column: span 6 !important; }
+  .wide { grid-column: 1 / -1 !important; }
+
+  /* A type and its value stay in one pair so they keep a shared baseline and an
+     identical control width, which is what makes them comparable at a glance. */
+  .row-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+  .row-pair label { min-width: 0; }
+
+  label { display: flex; flex-direction: column; gap: 4px; font-weight: 570; font-size: 13px; line-height: 1.2; min-width: 0; }
+  input, select { width: 100%; min-width: 0; min-height: 44px; background: var(--control); color: var(--text); border: 1px solid var(--control-line); border-radius: 6px; padding: 8px; }
+  select { appearance: none; padding-right: 22px; background-image: linear-gradient(45deg, transparent 50%, var(--accent) 50%), linear-gradient(135deg, var(--accent) 50%, transparent 50%); background-position: calc(100% - 14px) center, calc(100% - 10px) center; background-size: 4px 4px; background-repeat: no-repeat; }
+  small, .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .hint { margin: 0; }
+  .client-toggle { min-height: 44px; background: transparent; border: 0; color: var(--accent); text-align: left; padding: 8px 0; font-size: 12px; font-weight: 600; align-self: end; }
+  .client-toggle::before { content: '▸ '; }
+  .secondary-action { min-height: 44px; background: transparent; color: var(--text); border: 1px solid var(--control-line); border-radius: 6px; padding: 8px; font-weight: 600; align-self: end; }
+  .secondary-action:hover { border-color: var(--accent); color: var(--accent); }
+
+  .form-close { display: grid; gap: 8px; padding: 14px 0 0; border-top: 1px solid var(--line); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .primary { min-height: 44px; background: var(--accent); border: 0; border-radius: 6px; color: #e7e3da; font-weight: 750; padding: 8px; }
+
+  .result { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; position: sticky; top: 12px; }
+  .result-head { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .result-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12px; position: relative; }
+  .result-row span { color: var(--muted); }
+  .result-row strong { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .result-row .share { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; margin-left: auto; padding-right: 8px; }
+  .result-row:has(.share)::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: calc(var(--share, 0) * 1%); background: var(--accent); opacity: .5; }
+  .result-row.reference-row span, .result-row.reference-row strong { color: var(--muted); font-style: italic; }
+  .result-row.cost-total { margin-top: 4px; padding: 9px 0; border-top: 1px solid var(--text); font-size: 14px; font-weight: 700; }
+  .result-row.cost-total span { color: var(--text); }
+  .result-row.cost-total strong { font-size: 16px; }
+  .result-row.sale-total { margin: 8px -5px 2px; padding: 10px 6px; background: #953d38; border: 1px solid #bc6960; border-radius: 5px; color: #fff5ef; font-size: 14px; font-weight: 750; flex-wrap: wrap; }
+  .result-row.sale-total span { color: #fff5ef; }
+  .result-row.sale-total strong { flex-basis: 100%; text-align: right; font-size: 22px; }
+  .result > .hint { margin: 8px 0 0; }
+
+  /* Narrow screens collapse the twelve tracks rather than squeezing them: a 61px
+     track would clip a CLP amount long before the viewport ran out. */
+  @media (max-width: 1050px) {
+    .workspace { grid-template-columns: 1fr; }
+    .result { grid-row: 1; position: static; }
+    form > section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .section-head { position: static; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .section-amount { margin: 0 0 0 auto; }
+  }
+  @media (max-width: 750px) {
+    .fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .fields > * { grid-column: span 3; }
+    .span-4, .span-5, .span-6 { grid-column: span 6 !important; }
+  }
+  @media (max-width: 600px) {
+    .shell { padding: 12px; }
+    .fields { grid-template-columns: minmax(0, 1fr); }
+    .fields > *, .span-2, .span-4, .span-5, .span-6 { grid-column: 1 / -1 !important; }
+    .form-close { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#inicio">calc<span>3D</span></a>
+  <a href="#">Compras e inventario de prueba</a>
+  <a href="#">Consultar bobinas</a>
+  <a href="#">Configuración · Bobinas e impresoras</a>
+  <span>Estudio de costos · Chile</span>
+</header>
+
+<main id="inicio" class="shell">
+  <div class="intro">
+    <h1>Calculadora de impresión 3D</h1>
+    <p>Estimación en vivo. Solo Guardar registra una copia.</p>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Vistas de la calculadora">
+    <button type="button" role="tab" aria-selected="true" aria-controls="calculator-panel" id="calculator-tab">Calculadora</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="history-panel" id="history-tab" tabindex="-1">Historial</button>
+  </div>
+
+  <div class="workspace" id="calculator-panel" role="tabpanel" aria-labelledby="calculator-tab">
+    <form novalidate>
+
+      <section aria-labelledby="work-heading">
+        <div class="section-head"><span>01</span><h2 id="work-heading">Trabajo</h2></div>
+        <div class="section-body">
+          <div class="fields">
+            <label class="span-6" for="title">Nombre del trabajo
+              <input id="title" type="text" value="Organizador de cables · 12 u.">
+            </label>
+            <label for="purpose">Propósito
+              <select id="purpose" aria-describedby="work-help">
+                <option>Venta</option><option>Uso interno / personal</option><option>Regalo</option>
+              </select>
+            </label>
+            <button class="client-toggle" type="button" aria-expanded="false">Datos del cliente (opcional)</button>
+            <p class="hint wide" id="work-help">Opcionales vacíos = cero. Regalo no es venta; cobro familiar sin definir.</p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="material-heading">
+        <div class="section-head"><span>02</span><h2 id="material-heading">Material</h2><span class="section-amount">$5.580</span></div>
+        <div class="section-body">
+          <div class="fields">
+            <label class="span-6" for="spoolId">Bobina de prueba
+              <select id="spoolId" aria-describedby="spool-info">
+                <option>Bambu Lab · PLA Basic · Negro · $18.990/kg</option>
+                <option>Polymaker · PETG · Gris · $21.500/kg</option>
+              </select>
+            </label>
+            <label for="grams">Gramos consumidos · g
+              <input id="grams" type="number" value="294" aria-describedby="grams-note">
+            </label>
+            <button class="secondary-action" type="button">+ Agregar filamento</button>
+            <small class="wide" id="grams-note">Incluye soportes, purga y desperdicio estimado.</small>
+            <p class="hint wide" id="spool-info">PLA Basic Negro · quedan 706 g de 1.000 g · $18,99/g</p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="machine-heading">
+        <div class="section-head"><span>03</span><h2 id="machine-heading">Producción</h2><span class="section-amount">$1.820</span></div>
+        <div class="section-body">
+          <div class="fields">
+            <div class="row-pair span-6">
+              <label for="hours">Horas<input id="hours" type="number" value="11"></label>
+              <label for="minutes">Minutos · 0–59<input id="minutes" type="number" value="0"></label>
+            </div>
+            <label for="errorPercent">Imprevistos · %
+              <input id="errorPercent" type="number" value="5">
+            </label>
+            <label for="extraProductionCost">Otros costos · CLP
+              <input id="extraProductionCost" type="number" placeholder="0">
+            </label>
+            <label class="span-6" for="printerProfile">Impresora instalada
+              <select id="printerProfile" aria-describedby="profile-note">
+                <option>Bambu Lab P1S · 130 W</option>
+                <option>Creality Ender 3 V3 · 210 W</option>
+              </select>
+            </label>
+            <small class="span-6" id="profile-note">Selecciona otra impresora para esta copia o <a href="#">configura una impresora</a>.</small>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="workmanship-heading">
+        <div class="section-head"><span>04</span><h2 id="workmanship-heading">Mano de obra</h2><span class="section-amount">$0</span></div>
+        <div class="section-body">
+          <div class="fields">
+            <label class="span-2" for="workmanshipRatePerHour">Tarifa/hora · CLP
+              <input id="workmanshipRatePerHour" type="number" placeholder="0" aria-describedby="workmanship-help">
+            </label>
+            <label class="span-2" for="workmanshipUnit">Unidad
+              <select id="workmanshipUnit"><option>Minutos</option><option>Horas</option></select>
+            </label>
+            <div class="row-pair span-4">
+              <label for="postProcessingMinutes">Post-proc. · min<input id="postProcessingMinutes" type="number" placeholder="0"></label>
+              <label for="packagingMinutes">Empaque · min<input id="packagingMinutes" type="number" placeholder="0"></label>
+            </div>
+            <label class="span-4" for="customerSupportMinutes">Atención al cliente · min
+              <input id="customerSupportMinutes" type="number" placeholder="0">
+            </label>
+            <p class="hint wide" id="workmanship-help">Tu tiempo alrededor de la impresión. Sin tarifa por hora no se cobra: queda en cero.</p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="shipping-heading">
+        <div class="section-head"><span>05</span><h2 id="shipping-heading">Envío y empaque</h2><span class="section-amount">$0</span></div>
+        <div class="section-body">
+          <div class="fields">
+            <div class="row-pair span-6">
+              <label for="packagingCost">Caja y empaque · CLP<input id="packagingCost" type="number" placeholder="0" aria-describedby="shipping-help"></label>
+              <label for="shippingCost">Costo de envío · CLP<input id="shippingCost" type="number" placeholder="0"></label>
+            </div>
+            <label class="span-4" for="shippingPayer">¿Quién paga el envío?
+              <select id="shippingPayer" aria-describedby="shipping-help">
+                <option>Solo referencia</option><option>Lo paga el cliente</option>
+              </select>
+            </label>
+            <p class="hint wide" id="shipping-help">El empaque siempre es costo tuyo y el multiplicador lo cubre. El envío nunca es costo ni lleva multiplicador.</p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="commercial-heading">
+        <div class="section-head"><span>06</span><h2 id="commercial-heading">Precio de venta</h2></div>
+        <div class="section-body">
+          <div class="fields">
+            <label class="span-4" for="multiplierPreset">Multiplicador de venta
+              <select id="multiplierPreset" aria-describedby="commercial-help">
+                <option>×2</option><option>×2.5</option><option>×3</option><option>Personalizado</option>
+              </select>
+            </label>
+            <div class="row-pair span-8">
+              <label for="discountType">Descuento · tipo<select id="discountType"><option>Porcentaje (%)</option><option>Monto (CLP)</option></select></label>
+              <label for="discountValue">Descuento · valor<input id="discountValue" type="number" placeholder="0"></label>
+            </div>
+            <div class="row-pair span-8">
+              <label for="surchargeType">Recargo · tipo<select id="surchargeType"><option>Porcentaje (%)</option><option>Monto (CLP)</option></select></label>
+              <label for="surchargeValue">Recargo · valor<input id="surchargeValue" type="number" placeholder="0"></label>
+            </div>
+            <p class="hint wide" id="commercial-help">Multiplicador del costo, no margen. Descuento y recargo porcentuales se calculan sobre el precio base.</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="form-close">
+        <button class="primary" type="submit">Guardar cálculo de prueba</button>
+        <button class="secondary-action" type="button">Descargar cotización PDF</button>
+      </div>
+    </form>
+
+    <aside class="result" aria-labelledby="result-heading">
+      <div class="result-head"><span>Estimación en vivo</span><h2 id="result-heading">Resumen del cálculo</h2></div>
+      <div class="result-row" style="--share: 72"><span>Material</span><span class="share">72%</span><strong>$5.580</strong></div>
+      <div class="result-row" style="--share: 13"><span>Electricidad</span><span class="share">13%</span><strong>$1.040</strong></div>
+      <div class="result-row" style="--share: 10"><span>Desgaste</span><span class="share">10%</span><strong>$780</strong></div>
+      <div class="result-row" style="--share: 5"><span>Imprevistos · 5%</span><span class="share">5%</span><strong>$325</strong></div>
+      <div class="result-row"><span>Mano de obra</span><strong>$0</strong></div>
+      <div class="result-row"><span>Empaque</span><strong>$0</strong></div>
+      <div class="result-row cost-total"><span>Costo total</span><strong>$7.725</strong></div>
+      <div class="result-row sale-total"><span>Precio de venta · ×2</span><strong>$15.450</strong></div>
+      <div class="result-row reference-row"><span>Envío (referencia)</span><strong>$0</strong></div>
+      <p class="hint">Valores estimados en CLP. No incluye IVA ni representa venta realizada o consumo real.</p>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

@@ -58,6 +58,11 @@ fieldset:disabled { opacity: .55; }
 /* The fieldset stays for its disabled semantics; the section head already names it. */
 #commercial > legend, .commercial-help { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .form-close { display: grid; gap: 8px; padding: 16px 0 0; border-top: 1px solid var(--line); }
+/* The two closing actions are one decision each, not one line each: side by side they
+   give the form back a line. Scoped to `#quote-form` so the single-action closes of
+   settings.html and spools.html keep their full-width button. */
+#quote-form .form-close { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#quote-form .form-close #save { grid-column: auto; }
 .section-head > span:first-child, .result-head span { color: var(--accent); font-size: 11px; letter-spacing: .08em; font-weight: 700; text-transform: uppercase; }
 .section-head h2, .result-head h2 { font-size: 16px; letter-spacing: -.015em; margin: 0; font-weight: 650; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
@@ -67,6 +72,45 @@ fieldset:disabled { opacity: .55; }
 .row-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
 .fields > .row-pair { grid-column: 1 / -1; }
 .row-pair label { min-width: 0; }
+
+/* Dense control grid: the calculator's own `.fields` run on twelve tracks instead of
+   two, so a short numeric field takes the width its value needs and several share a
+   row instead of each one spanning the whole section body. Everything here is scoped
+   under `#quote-form` on purpose: this stylesheet is also loaded by login.html,
+   settings.html and spools.html, whose `.fields` keep the two-column layout above. */
+#quote-form .fields { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+/* Full width is the default, so an unmapped control keeps exactly today's behaviour. */
+#quote-form .fields > * { grid-column: 1 / -1; }
+/* Imprevistos and Otros costos live in wrappers the calculation mode shows and hides.
+   `display: contents` promotes their controls into the Producción grid so they can
+   share the Horas/Minutos row; `[hidden] { display: none !important }` still wins over
+   it, which is what keeps legacy mode hiding `#reference-expenses`. */
+#quote-form .fields > #reference-expenses,
+#quote-form .fields > .production-extras { display: contents; }
+/* A half-width block always leads its own row, so the section bodies and the paired
+   rows keep one shared left edge; the narrow fields flow into the space it leaves. */
+#quote-form .fields .span-6 { grid-column: 1 / span 6; }
+#quote-form .fields .span-4 { grid-column: span 4; }
+#quote-form .fields .span-3 { grid-column: span 3; }
+/* ...unless it is marked as flowing: then it takes the six tracks its neighbour left
+   open instead of opening a row. This is what puts 01 Trabajo on one row (job name +
+   purpose) and 06 Precio de venta on two (multiplier + descuento, then recargo). */
+#quote-form .fields .span-6.span-flow { grid-column: span 6; }
+/* With the custom multiplier shown, the preset row is already two blocks deep and the
+   custom value leads its own row, so the discount pair goes back to leading the next. */
+#quote-form .fields:has(> #custom-multiplier:not([hidden])) > .span-6.span-flow { grid-column: 1 / span 6; }
+/* Propósito needs more of its shared row than the client disclosure: 4/3 keeps «Uso
+   interno / personal» unclipped where two equal halves would have left 145px for it. */
+#quote-form .purpose-pair { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
+/* A caption's line count depends on the font the system actually resolves, so the
+   same pair wraps on one platform and not on another. Stretch both labels to the
+   row and push their contents down: the controls then share a baseline whatever
+   the captions do. Without this, a two-line caption drops its own control by one
+   line height and breaks the pair, which only shows up on wider system fonts. */
+#quote-form .row-pair label { align-self: stretch; justify-content: flex-end; }
+/* A filament row is a nested `.fields`: it keeps its own two columns. */
+#quote-form .fields.filament-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#quote-form .fields.filament-row > label { grid-column: auto; }
 
 [hidden] { display: none !important; }
 label { display: flex; flex-direction: column; gap: 4px; font-weight: 570; font-size: 13px; line-height: 1.2; min-width: 0; }
@@ -145,12 +189,33 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
   .fields { grid-template-columns: minmax(0, 1fr); }
   /* Locally paired controls keep sharing a row: splitting them breaks the
      alignment the calculator relies on to compare a type with its value. */
+  /* Six tracks rather than twelve: halving a ~51px track would clip a CLP amount
+     long before the viewport ran out, so the grid collapses instead of compressing. */
+  #quote-form .fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #quote-form .fields .span-6, #quote-form .fields .span-4 { grid-column: 1 / -1; }
+  /* Six tracks cannot hold two six-track blocks, so a flowing block leads its own row
+     again. Both selectors are repeated at their desktop specificity on purpose. */
+  #quote-form .fields .span-6.span-flow,
+  #quote-form .fields:has(> #custom-multiplier:not([hidden])) > .span-6.span-flow { grid-column: 1 / -1; }
+  #quote-form .fields .span-3 { grid-column: span 3; }
+  #quote-form .fields.filament-row { grid-template-columns: minmax(0, 1fr); }
+  #quote-form .fields.filament-row > label { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
   .topbar { flex-wrap: wrap; }
   .topbar > span { display: none; }
   .shell { padding: 12px; }
   .history-item { align-items: flex-start; flex-direction: column; }
+  /* One field per row on a phone: three tracks of a 366px body is 114px, too narrow
+     for a CLP amount. Only `.row-pair` keeps sharing a row, as it does above. */
+  #quote-form .fields { grid-template-columns: minmax(0, 1fr); }
+  #quote-form .fields .span-6,
+  #quote-form .fields .span-4,
+  #quote-form .fields .span-3 { grid-column: 1 / -1; }
+  #quote-form .fields .span-6.span-flow,
+  #quote-form .fields:has(> #custom-multiplier:not([hidden])) > .span-6.span-flow { grid-column: 1 / -1; }
+  /* A phone has no room for two actions abreast: they stack as they did before. */
+  #quote-form .form-close { grid-template-columns: minmax(0, 1fr); }
 }
 .secondary-action { width: 100%; min-height: 44px; background: transparent; color: var(--text); border: 1px solid #aeaa9e; border-radius: 6px; padding: 8px; font-weight: 600; }
 .secondary-action:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }

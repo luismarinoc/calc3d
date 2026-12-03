@@ -71,13 +71,54 @@ async function geometry(page) {
   expect(Math.abs(toggle.y + toggle.height - purpose.y - purpose.height), 'purpose / client toggle bottoms').toBeLessThanOrEqual(1);
   expect(toggle.x, 'client toggle right of purpose').toBeGreaterThan(purpose.x + purpose.width);
   const [a, b, c] = await Promise.all(['#title', '.time-pair', '#multiplierPreset'].map(selector => page.locator(selector).boundingBox()));
-  expect(a.width, 'equal desktop columns').toBeCloseTo(b.width, 0);
-  expect(a.width, 'equal desktop columns').toBeCloseTo(c.width, 0);
+  // Equal widths across those three blocks were the retired three-column layout: the
+  // dense grid sizes a control to what its own value needs, so the job name is wide and
+  // the sale multiplier, which only has to show "x2", is narrow. The shared left edge
+  // and the downward stacking below are what that requirement leaves standing.
   // Full-width rows of stacked sections share one left edge and stack downwards.
   expect(Math.abs(b.x - a.x), 'section bodies share a left edge').toBeLessThanOrEqual(1);
   expect(Math.abs(c.x - a.x), 'section bodies share a left edge').toBeLessThanOrEqual(1);
   expect(b.y).toBeGreaterThan(a.y + a.height);
   expect(c.y).toBeGreaterThan(b.y + b.height);
+  // Second density pass: 01 Trabajo is one row, 06 Precio de venta is two, and the two
+  // closing actions share a row instead of spanning the form one above the other.
+  const [purposeControl, toggleControl, discount, surcharge, save, print] = await Promise.all(
+    ['#purpose', '#client-toggle', '#discountType', '#surchargeType', '#save', '#print-quote']
+      .map(selector => page.locator(selector).boundingBox()));
+  expect(Math.abs(purposeControl.y - a.y), 'Trabajo on one row: purpose shares the job name row').toBeLessThanOrEqual(1);
+  // The disclosure button wraps «Datos del cliente (opcional)» over two lines at any
+  // width that still shows «Uso interno / personal» whole, so it is taller than the
+  // controls beside it and `.fields { align-items: end }` aligns it by its bottom.
+  // That bottom, not its top, is what proves it rides the job name row.
+  expect(Math.abs(toggleControl.y + toggleControl.height - a.y - a.height), 'Trabajo on one row: client toggle shares the job name row').toBeLessThanOrEqual(1);
+  expect(toggleControl.y, 'client toggle inside the job name row').toBeLessThan(a.y + a.height);
+  // Three tracks against the six of a half-width block, at every width the dense grid
+  // runs on; the absolute cap is stated at the 1280px reference viewport.
+  expect(c.width, 'sale multiplier is narrow').toBeLessThan(b.width * 0.55);
+  if (page.viewportSize().width === 1280) expect(c.width, 'sale multiplier under 200px at 1280').toBeLessThan(200);
+  expect(c.width, 'sale multiplier touch width').toBeGreaterThanOrEqual(44);
+  expect(Math.abs(discount.y - c.y), 'discount pair shares the multiplier row').toBeLessThanOrEqual(1);
+  expect(discount.x, 'discount pair right of the multiplier').toBeGreaterThanOrEqual(c.x + c.width);
+  expect(surcharge.y, 'surcharge pair leads the second sale row').toBeGreaterThanOrEqual(discount.y + discount.height);
+  expect(Math.abs(save.y - print.y), 'closing actions share a row').toBeLessThanOrEqual(1);
+  expect(print.x, 'PDF action right of Guardar').toBeGreaterThanOrEqual(save.x + save.width);
+  for (const action of [save, print]) expect(action.height, 'closing action touch height').toBeGreaterThanOrEqual(44);
+  // Narrowing a select may not hide the copy it offers: no option may be clipped.
+  const optionFit = await page.evaluate(ids => ids.map((id) => {
+    const select = document.getElementById(id);
+    const style = getComputedStyle(select);
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const widest = Math.max(...[...select.options].map(option => context.measureText(option.textContent).width));
+    const box = select.getBoundingClientRect();
+    const inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+    return { id, widest, inner, width: box.width };
+  }), ['purpose', 'multiplierPreset', 'discountType', 'surchargeType']);
+  console.log('select option fit', optionFit);
+  for (const { id, widest, inner } of optionFit) {
+    expect(inner, `${id} shows its longest option unclipped`).toBeGreaterThanOrEqual(widest);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 }
 
@@ -129,7 +170,10 @@ test('sections stack as workbench rows with a consistent label column at wide wi
         .toBeGreaterThanOrEqual(blocks[index - 1].frame.y + blocks[index - 1].frame.height);
     }
     expect(Math.abs(spool.x - title.x), `${width}px bobina in the controls column`).toBeLessThanOrEqual(2);
-    expect(Math.abs(bobina.x - purpose.x), `${width}px bobina caption in the controls column`).toBeLessThanOrEqual(2);
+    // The Bobina caption no longer shares a left edge with Propósito: Trabajo fits on one
+    // row, so Propósito starts mid-row beside the job name instead of leading track one.
+    // `#title` above still pins the controls column, which is what that check guarded.
+    expect(Math.abs(bobina.x - title.x), `${width}px bobina caption in the controls column`).toBeLessThanOrEqual(2);
     expect(material.y).toBeGreaterThan(work.y + work.height);
     expect(material.y).toBeGreaterThan(purpose.y + purpose.height);
     expect(spool.x, `${width}px bobina right of the Material label`).toBeGreaterThanOrEqual(material.x + material.width);
@@ -182,6 +226,20 @@ test('paired controls inside a section align their tops, sizes and captions', as
     await summaryStaysVisible(page);
     await page.screenshot({ path: info.outputPath(`shared-${width}.png`) });
   }
+  // The narrowed blocks must also survive the two widths where the grid collapses:
+  // six tracks on a tablet and one on a phone, neither overflowing sideways.
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [save, print] = await Promise.all(['#save', '#print-quote'].map(selector => page.locator(selector).boundingBox()));
+    for (const [name, action] of [['Guardar', save], ['PDF', print]]) {
+      expect(action.x, `${width}px ${name} left`).toBeGreaterThanOrEqual(0);
+      expect(action.x + action.width, `${width}px ${name} right`).toBeLessThanOrEqual(width);
+      expect(action.height, `${width}px ${name} touch height`).toBeGreaterThanOrEqual(44);
+    }
+    if (width <= 600) expect(print.y, `${width}px actions stack again`).toBeGreaterThanOrEqual(save.y + save.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px no horizontal overflow`).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('#multiplierPreset').selectOption('custom');
   await expect(page.locator('#customMultiplier')).toBeVisible();
   await page.locator('#discountType').scrollIntoViewIfNeeded();

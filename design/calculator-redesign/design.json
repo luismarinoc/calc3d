@@ -22,6 +22,13 @@
       "tradeoff": "Densa, sin tarjetas anidadas y fiel al sistema actual: todo visible de una vez para uso experto. Menos didáctica y más intimidante la primera vez.",
       "width": 1440,
       "height": 1400
+    },
+    {
+      "file": "04-grilla-densa.html",
+      "title": "Grilla densa",
+      "tradeoff": "Mantiene la mesa de trabajo pero da a cada campo el ancho de su dato: los numéricos cortos comparten fila en una grilla de 12 columnas. Corta el scroll cerca de la mitad sin esconder nada; a cambio cada bloque se lee más apretado y exige más cuidado al alinear etiquetas largas.",
+      "width": 1440,
+      "height": 1000
     }
   ]
 }
