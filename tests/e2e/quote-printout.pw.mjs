@@ -28,6 +28,162 @@ const prints = page => page.evaluate(() => window.__prints);
  * races the save it is meant to rule out.
  */
 const printsSettle = (page, count) => page.waitForFunction(n => window.__prints.length >= n, count);
+/**
+ * Pages in a PDF, counted from the page objects the file declares. `/Pages` is the tree node, so
+ * the trailing character is what tells a leaf page from the collection that holds them.
+ */
+const pdfPages = buffer => (buffer.toString('latin1').match(/\/Type\s*\/Page[^s]/gu) ?? []).length;
+
+/** A4 is 297mm tall and the sheet's own `@page` rule keeps 16mm of margin at each edge. */
+const A4_PRINTABLE_MM = 297 - 16 * 2;
+/**
+ * The sheet must leave this much of the printable height free. The browser draws its own header
+ * and footer inside the page, and a sheet sized to the whole printable area pushes `.sheet-foot`
+ * onto a second page the moment it does — which is exactly the two-page PDF this file guards.
+ */
+const BROWSER_FURNITURE_MM = 35;
+const MM = 96 / 25.4;
+
+/** A full quotation: a named client who can be contacted, a costed job, and both adjustments. */
+async function fillFullQuotation(page) {
+  await page.locator('#title').fill('Soporte de escritorio');
+  await page.locator('#client-toggle').click();
+  await page.locator('#client-name').fill('Ferretería Lo Prado');
+  await page.locator('#client-phone').fill('+56 9 1234 5678');
+  await page.locator('#client-email').fill('compras@ferreteria.test');
+  await page.locator('#discountType').selectOption('percent');
+  await page.locator('#discountValue').fill('10');
+  await page.locator('#surchargeType').selectOption('amount');
+  await page.locator('#surchargeValue').fill('1200');
+  await page.locator('#surchargeValue').blur();
+}
+
+// S1: the client is quoted by name, and a quotation they can act on carries the way back to them.
+test('the printed sheet carries the client phone and email, and omits the row it has no value for', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await fillFullQuotation(page);
+  await interceptPrint(page);
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+
+  await page.emulateMedia({ media: 'print' });
+  const facts = page.locator('#quote-sheet .sheet-facts');
+  await expect(page.locator('#sheet-client-term')).toHaveText('Cliente');
+  await expect(page.locator('#sheet-client')).toHaveText('Ferretería Lo Prado');
+  await expect(page.locator('#sheet-phone-term')).toHaveText('Teléfono');
+  await expect(page.locator('#sheet-phone')).toHaveText('+56 9 1234 5678');
+  await expect(page.locator('#sheet-email-term')).toHaveText('Correo');
+  await expect(page.locator('#sheet-email')).toHaveText('compras@ferreteria.test');
+  // Each contact is its own row of the same list the client and the job already live in.
+  for (const id of ['#sheet-phone-term', '#sheet-phone', '#sheet-email-term', '#sheet-email']) {
+    await expect(facts.locator(id), id).toBeVisible();
+  }
+
+  // A contact that was not captured is not a blank to be filled in on paper: the row is gone.
+  await page.emulateMedia({ media: 'screen' });
+  await page.locator('#client-phone').fill('');
+  await page.locator('#client-email').fill('');
+  await page.locator('#client-email').blur();
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000002');
+  await page.emulateMedia({ media: 'print' });
+  for (const id of ['#sheet-phone-term', '#sheet-phone', '#sheet-email-term', '#sheet-email']) {
+    await expect(page.locator(id), id).toBeHidden();
+  }
+  await expect(page.locator('#sheet-client')).toBeVisible();
+  const printed = await page.locator('#quote-sheet').innerText();
+  expect(printed).not.toContain('Teléfono');
+  expect(printed).not.toContain('Correo');
+  await page.emulateMedia({ media: 'screen' });
+});
+
+// S2: what the client is buying. The spool's identity, its consumption and how long the machine
+// runs are the quoted job; what the owner paid for the spool is not, and never reaches the sheet.
+test('the printed sheet carries the material, the grams and the print time', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await fillFullQuotation(page);
+  await interceptPrint(page);
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#sheet-material-term')).toHaveText('Material');
+  // The chosen spool's own identity: its material, its brand and its colour. The fixture spool
+  // is «PETG 1 kg · PETG · Prueba» with no filament colour recorded.
+  await expect(page.locator('#sheet-material')).toHaveText('PETG · Prueba');
+  await expect(page.locator('#sheet-grams-term')).toHaveText('Gramos');
+  await expect(page.locator('#sheet-grams')).toHaveText('74 g');
+  await expect(page.locator('#sheet-time-term')).toHaveText('Tiempo');
+  await expect(page.locator('#sheet-time')).toHaveText('3 h 25 min');
+  // Whatever the spool cost stays with the owner: no price per kilo and none per gram.
+  const material = await page.locator('#sheet-material').innerText();
+  expect(material).not.toMatch(/\/\s*kg\b/iu);
+  expect(material).not.toMatch(/\/\s*g\b/u);
+  expect(material).not.toContain('$');
+
+  // A job with no recorded run time has no time to quote, so that row is absent, not zeroed.
+  await page.emulateMedia({ media: 'screen' });
+  await page.locator('#hours').fill('0');
+  await page.locator('#minutes').fill('0');
+  await page.locator('#minutes').blur();
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000002');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#sheet-time-term')).toBeHidden();
+  await expect(page.locator('#sheet-time')).toBeHidden();
+  await expect(page.locator('#sheet-grams')).toHaveText('74 g');
+
+  // Only whole units are quoted: a job of exact hours does not print «0 min» beside them.
+  await page.emulateMedia({ media: 'screen' });
+  await page.locator('#hours').fill('2');
+  await page.locator('#minutes').blur();
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000003');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#sheet-time')).toHaveText('2 h');
+  await page.emulateMedia({ media: 'screen' });
+});
+
+// S3: the quotation is handed over as one sheet of paper. A second page carrying nothing but the
+// foot is what the client actually received before this, so the page count itself is the assertion.
+test('the printed sheet is exactly one A4 page', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'print-to-PDF can only be driven in Chromium');
+  await page.goto('/');
+  await ready(page);
+  await fillFullQuotation(page);
+  await page.locator('#shippingCost').fill('4500');
+  await page.locator('#shippingPayer').selectOption('client');
+  await page.locator('#shippingCost').blur();
+  await interceptPrint(page);
+  await page.locator('#print-quote').click();
+  await expect(page.locator('#feedback')).toContainText('COT-000001');
+
+  // Everything the one page has to hold, so the count below is of a full sheet and not a stub.
+  await page.emulateMedia({ media: 'print' });
+  const sheet = page.locator('#quote-sheet');
+  await expect(sheet).toContainText('Ferretería Lo Prado');
+  await expect(sheet).toContainText('+56 9 1234 5678');
+  await expect(sheet).toContainText('compras@ferreteria.test');
+  await expect(sheet).toContainText('PETG · Prueba');
+  await expect(sheet).toContainText('74 g');
+  await expect(sheet).toContainText('3 h 25 min');
+  await expect(page.locator('#sheet-adjust > *')).toHaveCount(3);
+  await expect(sheet).toContainText('Calc3D · TBEMA Impresión 3D');
+
+  // The stylesheet's own A4 page box, and the browser's A4 default, must both hold the sheet —
+  // including when the browser adds the header and footer its print dialog offers.
+  expect(pdfPages(await page.pdf({ format: 'A4' }))).toBe(1);
+  expect(pdfPages(await page.pdf({ preferCSSPageSize: true }))).toBe(1);
+  expect(pdfPages(await page.pdf({ preferCSSPageSize: true, displayHeaderFooter: true }))).toBe(1);
+
+  // And the sheet is not stretched to the whole printable area, which is what left no room for
+  // the browser's own furniture and pushed `.sheet-foot` over the edge.
+  const height = await sheet.evaluate(node => node.getBoundingClientRect().height);
+  expect(height).toBeLessThanOrEqual((A4_PRINTABLE_MM - BROWSER_FURNITURE_MM) * MM);
+  await page.emulateMedia({ media: 'screen' });
+});
 
 test('the printed sheet carries the saved quotation and leaves the editing page behind', async ({ page }) => {
   await page.goto('/');
@@ -92,15 +248,29 @@ test('the printed sheet keeps the internal costing off paper', async ({ page }) 
 
   await page.emulateMedia({ media: 'print' });
   const printed = await page.locator('body').innerText();
-  for (const term of ['Costo total', 'Precio base', 'Ganancia estimada', 'Material', 'Electricidad',
+  // The sheet is a quotation, not a blank page: the job the client is entitled to read is on it,
+  // so none of the bans below can be satisfied by printing nothing at all.
+  expect(printed).toContain('PETG · Prueba');
+  expect(printed).toContain('74 g');
+  expect(printed).toContain('3 h 25 min');
+  // Every row of the owner's own costing, by the name it carries on screen. The material, the
+  // grams and the run time are the client's quoted job (S2) and are asserted elsewhere; what
+  // must never cross is what any of it cost the business, or what is being made on it.
+  for (const term of ['Costo total', 'Precio base', 'Ganancia estimada', 'Electricidad',
     'Desgaste', 'Imprevistos', 'Mano de obra', 'Otros costos', 'Costos históricos', 'Multiplicador',
     'Resumen del cálculo', 'ESTIMACIÓN EN VIVO', 'Gasto interno', 'Total que paga el cliente',
-    'PETG', 'Prueba', 'Bambu Lab']) {
+    'Depreciación', 'Empaque', 'Solo referencia',
+    // The printer is the owner's equipment, not a quoted fact.
+    'Bambu Lab']) {
     expect(printed, term).not.toContain(term);
   }
-  // No grams, no weight, no material identity, and no hour or minute token anywhere.
-  expect(printed).not.toMatch(/\d\s*g\b/u);
-  expect(printed).not.toMatch(/\d\s*(?:h|hrs?|horas?|min|mins?|minutos?)\b/iu);
+  // What the spool cost the business, in either unit it is ever written in.
+  expect(printed).not.toMatch(/\/\s*kg\b/iu);
+  expect(printed).not.toMatch(/\/\s*g\b/u);
+  expect(printed).not.toMatch(/\d[\d.,]*\s*(?:\/|por\s+)(?:kg|kilo|gramo|g)\b/iu);
+  // The quoted job is described on the sheet, never costed on it: the facts carry no money at
+  // all, so the price block stays the one and only place a figure the client pays appears.
+  expect(await page.locator('#quote-sheet .sheet-facts').innerText()).not.toContain('$');
   // No cost-share percentage: the only percentages allowed are the ones the client is quoted.
   expect(await page.locator('#quote-sheet .share').count()).toBe(0);
   for (const line of printed.match(/[^\n]*%[^\n]*/gu) ?? []) {

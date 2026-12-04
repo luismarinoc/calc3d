@@ -233,8 +233,11 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
   body { background: #fff; color: var(--text); }
   .shell { padding: 0; max-width: none; }
   .workspace { display: block; }
-  /* A4 minus its margins, so the price sits at the foot of the page, not under the facts. */
-  #quote-sheet { display: flex !important; flex-direction: column; min-height: 240mm; font-size: 14px; line-height: 1.45; }
+  /* Enough of the page for the price to sit low, under the facts and not against them, and well
+     short of the 265mm the A4 page box leaves: a sheet stretched to the whole printable area has
+     no room left for the header and footer the print dialog draws, and the moment it adds them
+     `.sheet-foot` is pushed onto a second page carrying nothing else. */
+  #quote-sheet { display: flex !important; flex-direction: column; min-height: 215mm; font-size: 14px; line-height: 1.45; }
   /* The identity opens the sheet and never competes with the folio beside it. */
   #quote-sheet .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
   #quote-sheet .sheet-brand { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.05em; }
@@ -249,7 +252,7 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
   #quote-sheet .sheet-facts dt { margin: 0; padding-top: 2px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 650; }
   #quote-sheet .sheet-facts dd { margin: 0; font-size: 15px; }
   /* The price is the only figure on the sheet, so it can be large without competing. */
-  #quote-sheet .sheet-price { margin-top: auto; padding-top: 32px; }
+  #quote-sheet .sheet-price { margin-top: auto; padding-top: 24px; }
   #quote-sheet .sheet-adjust { display: grid; gap: 6px; }
   #quote-sheet .sheet-adjust:not(:empty) { margin-bottom: 14px; }
   #quote-sheet .sheet-adjust > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -258,7 +261,7 @@ summary { cursor: pointer; color: var(--accent); min-height: 44px; padding: 11px
   #quote-sheet .sheet-total span { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; color: var(--muted); }
   #quote-sheet .sheet-total strong { font-size: 34px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
   #quote-sheet .sheet-terms { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
-  #quote-sheet .sheet-foot { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: var(--muted); }
+  #quote-sheet .sheet-foot { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: var(--muted); }
   #quote-sheet .sheet-foot strong { color: var(--text); font-weight: 650; }
   /* No shop contact loaded: the line is omitted rather than shown as a blank. */
   #quote-sheet .sheet-foot span:empty { display: none; }
