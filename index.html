@@ -32,10 +32,24 @@
         </div>
         <div class="sheet-rule"></div>
         <dl class="sheet-facts">
+          <!-- Every row but «Trabajo» exists only when it has a value: a quotation is a statement,
+               never a form with blanks for the client to fill in. -->
           <dt id="sheet-client-term">Cliente</dt>
           <dd id="sheet-client"></dd>
+          <dt id="sheet-phone-term">Teléfono</dt>
+          <dd id="sheet-phone"></dd>
+          <dt id="sheet-email-term">Correo</dt>
+          <dd id="sheet-email"></dd>
           <dt>Trabajo</dt>
           <dd id="sheet-job"></dd>
+          <!-- The job as the client is entitled to read it. What the spool cost the business is
+               the owner's costing and never reaches this list. -->
+          <dt id="sheet-material-term">Material</dt>
+          <dd id="sheet-material"></dd>
+          <dt id="sheet-grams-term">Gramos</dt>
+          <dd id="sheet-grams"></dd>
+          <dt id="sheet-time-term">Tiempo</dt>
+          <dd id="sheet-time"></dd>
         </dl>
         <div class="sheet-price">
           <!-- Discount, surcharge and shipping exist here only when their amount is not zero. -->

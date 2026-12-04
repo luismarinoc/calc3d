@@ -441,6 +441,35 @@ function adjustmentLabel(label, type, value) {
   const rate = Number(value);
   return type === 'percent' && Number.isFinite(rate) && rate > 0 ? `${label} · ${rate}%` : label;
 }
+/**
+ * One fact row of the sheet, which exists only when it has something to state: both the term and
+ * its value go when the value is empty, so the client never receives a blank to fill in.
+ */
+function sheetFact(id, value) {
+  const text = String(value ?? '').trim();
+  const target = document.querySelector(`#${id}`);
+  target.textContent = text;
+  target.hidden = !text;
+  document.querySelector(`#${id}-term`).hidden = !text;
+}
+/**
+ * What the client is told the job is printed in: the spool's material, its brand and its filament
+ * colour, falling back to the spool's own name when no material was recorded. The purchase price
+ * per kilo and per gram that `spoolPrice` adds on screen is the owner's costing and stays off the
+ * sheet; a historical copy pins only the figures it was costed with, so it has no identity to show.
+ */
+function spoolIdentity(spool) {
+  if (!spool) return '';
+  const parts = [spool.material, spool.brand, spool.filamentColor || spool.color]
+    .map(part => String(part ?? '').trim()).filter(Boolean);
+  return parts.length ? parts.join(' · ') : String(spool.name ?? '').trim();
+}
+/** The estimated print time as the client reads it, with no unit that would read as zero. */
+function printTime() {
+  const hours = Number(form.elements.namedItem('hours').value) || 0;
+  const minutes = Number(form.elements.namedItem('minutes').value) || 0;
+  return [hours > 0 ? `${hours} h` : '', minutes > 0 ? `${minutes} min` : ''].filter(Boolean).join(' ');
+}
 function renderQuoteSheet(number = '', issuedAt = new Date()) {
   const result = current?.error ? null : current?.result;
   // With no folio there is no quotation to hand over, so nothing goes on paper: printing from
@@ -452,12 +481,21 @@ function renderQuoteSheet(number = '', issuedAt = new Date()) {
   document.querySelector('#sheet-number').textContent = ['Cotización', number].filter(Boolean).join(' ');
   document.querySelector('#sheet-issued').textContent = `Emitida el ${sheetDate.format(issuedAt)}`;
   document.querySelector('#sheet-valid').textContent = `Válida hasta el ${sheetDate.format(addDays(issuedAt, QUOTE_VALID_DAYS))}`;
-  const client = clientValues().name.trim();
-  document.querySelector('#sheet-client').textContent = client;
-  // Without a client there is no row to show: the sheet is not a form with blanks.
-  document.querySelector('#sheet-client-term').hidden = !client;
-  document.querySelector('#sheet-client').hidden = !client;
+  // The client by name, and the way back to them. Each contact is a row of its own, and a contact
+  // that was never captured is no row at all.
+  const client = clientValues();
+  sheetFact('sheet-client', client.name);
+  sheetFact('sheet-phone', client.phone);
+  sheetFact('sheet-email', client.email);
   document.querySelector('#sheet-job').textContent = form.elements.namedItem('title').value.trim();
+  // The job detail the client is entitled to: what it is printed in, how much of it the job
+  // consumes and how long the machine runs. Never what any of that cost the business.
+  sheetFact('sheet-material', spoolIdentity(selectedSpool(catalog, spoolSelect.value, pinnedSpool)));
+  // A job can weigh more than its first filament row, so the quoted weight is the whole material.
+  const grams = Number.isFinite(result?.filamentGrams) ? result.filamentGrams
+    : Number(form.elements.namedItem('grams').value);
+  sheetFact('sheet-grams', Number.isFinite(grams) && grams > 0 ? `${grams} g` : '');
+  sheetFact('sheet-time', printTime());
   const adjust = document.querySelector('#sheet-adjust');
   adjust.replaceChildren();
   document.querySelector('#sheet-total').textContent = '';
